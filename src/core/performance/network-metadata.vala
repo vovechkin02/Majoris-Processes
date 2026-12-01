@@ -109,7 +109,7 @@ namespace Processes {
         }
 
         /** Reads only one device interface dictionary using the captured unique owner. */
-        private Variant properties (DBusConnection connection, string owner, string path,
+        private Variant read_properties (DBusConnection connection, string owner, string path,
             string interface_name, Cancellable request) throws Error {
             if (get_monotonic_time () >= deadline_us) {
                 throw new IOError.TIMED_OUT ("Network metadata deadline reached");
@@ -132,7 +132,7 @@ namespace Processes {
         /** Reads public device and active access-point data, not connection secrets. */
         private void read_device (DBusConnection connection, string owner, string path,
             Cancellable request) throws Error {
-            var device = properties (connection, owner, path, MANAGER + ".Device", request);
+            var device = read_properties (connection, owner, path, MANAGER + ".Device", request);
             var interface_value = device.lookup_value ("IpInterface", new VariantType ("s"));
             string name = interface_value == null ? "" : interface_value.get_string ();
             if (name == "") {
@@ -147,13 +147,13 @@ namespace Processes {
             metadata.kind = NetworkMetadata.classify ((uint) type);
             cache.insert (name, metadata);
             if (type == 2) {
-                var wifi = properties (connection, owner, path, MANAGER + ".Device.Wireless",
+                var wifi = read_properties (connection, owner, path, MANAGER + ".Device.Wireless",
                     request);
                 double bitrate = number (wifi, "Bitrate", "u");
                 metadata.bitrate_mbps = bitrate > 0 ? bitrate / 1000 : -1;
                 var access_point = wifi.lookup_value ("ActiveAccessPoint", new VariantType ("o"));
                 if (access_point != null && access_point.get_string () != "/") {
-                    var access = properties (connection, owner, access_point.get_string (),
+                    var access = read_properties (connection, owner, access_point.get_string (),
                         MANAGER + ".AccessPoint", request);
                     metadata.ssid = NetworkMetadata.display_ssid (access.lookup_value ("Ssid",
                         new VariantType ("ay")));
@@ -164,7 +164,7 @@ namespace Processes {
             } else {
                 var active = device.lookup_value ("ActiveConnection", new VariantType ("o"));
                 if (active != null && active.get_string () != "/") {
-                    var connection_info = properties (connection, owner, active.get_string (),
+                    var connection_info = read_properties (connection, owner, active.get_string (),
                         MANAGER + ".Connection.Active", request);
                     var vpn = connection_info.lookup_value ("Vpn", new VariantType ("b"));
                     if (vpn != null && vpn.get_boolean ()) {

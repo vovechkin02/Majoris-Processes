@@ -53,7 +53,7 @@ namespace Processes {
             }
             var lines = text.split ("\n");
             var header = lines[0].split ("\t");
-            int64 timestamp;
+            int64 timestamp = 0;
             if (header.length != 3 || header[0] != "payload-v1" || header[1].length != 32 ||
                 !int64.try_parse (header[2], out timestamp) || timestamp < 0 || timestamp > now ||
                 now - timestamp > 12000000 || lines.length > 16386) {
@@ -61,10 +61,10 @@ namespace Processes {
             }
             foreach (var line in lines) {
                 var fields = line.split ("\t");
-                int pid;
-                uint64 start;
-                int64 received;
-                int64 sent;
+                int pid = 0;
+                uint64 start = 0;
+                int64 received = 0;
+                int64 sent = 0;
                 if (fields.length != 4 || !int.try_parse (fields[0], out pid) ||
                     !uint64.try_parse (fields[1], out start) ||
                     !int64.try_parse (fields[2], out received) || received < 0 ||

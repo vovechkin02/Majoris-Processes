@@ -20,10 +20,10 @@ namespace Processes {
             var records = new HashTable<string, int64?> (str_hash, str_equal);
             foreach (var line in text.split ("\n")) {
                 var fields = line.split ("\t");
-                int pid;
+                int pid = 0;
                 uint gpu_instance;
                 uint compute_instance;
-                int64 bytes;
+                int64 bytes = 0;
                 if (fields.length != 5 || fields[0] == "" || fields[0].contains ("/") ||
                     !int.try_parse (fields[1], out pid) || !snapshot.samples.contains (pid) ||
                     !uint.try_parse (fields[2], out gpu_instance) ||
@@ -55,7 +55,7 @@ namespace Processes {
             int64 latest_us) {
             foreach (var line in text.split ("\n")) {
                 var fields = line.split ("\t");
-                int pid;
+                int pid = 0;
                 if (fields.length != 7 || fields[0] == "" || fields[0].contains ("/") ||
                     !int.try_parse (fields[1], out pid) || pid <= 0) {
                     continue;

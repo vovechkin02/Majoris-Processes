@@ -47,7 +47,7 @@ namespace Processes {
             run_button.clicked.connect (run_selected);
             export_button.clicked.connect (export_text);
             cancel_button.clicked.connect (cancel_active);
-            unrealize.connect (cancel_active);
+            ((Gtk.Widget) this).unrealize.connect (cancel_active);
             close_request.connect (() => {
                 if (busy) {
                     cancel_active ();

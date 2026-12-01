@@ -112,7 +112,7 @@ namespace Processes {
                 case 4:
                     return row.cpu_ns == uint64.MAX ? "—" : "%.3f s".printf (row.cpu_ns / 1e9);
                 case 5:
-                    return row.io_bytes == uint64.MAX ? "—" : format_size_full (row.io_bytes, settings.get_boolean ("decimal-units") ?
+                    return row.io_bytes == uint64.MAX ? "—" : format_size (row.io_bytes, settings.get_boolean ("decimal-units") ?
                             FormatSizeFlags.DEFAULT : FormatSizeFlags.IEC_UNITS);
                 case 6:
                     return row.service != null ? "User service" :

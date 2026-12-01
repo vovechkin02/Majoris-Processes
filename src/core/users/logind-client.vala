@@ -45,7 +45,7 @@ namespace Processes {
             var reply = manager ("GetSession", new Variant ("(s)", session), "(o)", request);
             var record = new UserRecord (Native.current_uid (), "", session, owner,
                 reply.get_child_value (0).get_string ());
-            var values = properties (record, request);
+            var values = read_properties (record, request);
             populate (record, values);
             var type = text (values, "Type");
             return type == "wayland" || type == "x11" ? record.timestamp : 0;
@@ -89,7 +89,7 @@ namespace Processes {
         }
 
         /** Reads the typed interface dictionary for a user or session. */
-        private Variant properties (UserRecord record, Cancellable? request) throws Error {
+        private Variant read_properties (UserRecord record, Cancellable? request) throws Error {
             var interface_name = record.session == "" ? "User" : "Session";
             var reply = connection.call_sync (owner, record.path,
                 "org.freedesktop.DBus.Properties", "GetAll",
@@ -161,7 +161,7 @@ namespace Processes {
                     continue;
                 }
                 try {
-                    populate (record, properties (record, request));
+                    populate (record, read_properties (record, request));
                 } catch (Error error) {
                     request.set_error_if_cancelled ();
                     missing++;
@@ -187,7 +187,7 @@ namespace Processes {
             }
             var current = new UserRecord (target.uid, target.name, target.session,
                 owner, target.path);
-            populate (current, properties (current, null));
+            populate (current, read_properties (current, null));
             if (current.timestamp != target.timestamp) {
                 throw new IOError.NOT_FOUND ("Login lifetime changed");
             }

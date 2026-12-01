@@ -1,3 +1,5 @@
+history_model_sources = files('core/history/history-client.vala', 'core/history/history-record.vala')
+
 core_sources = files(
   'core/desktop/desktop-summary.vala',
   'core/desktop/mount-record.vala',
@@ -9,8 +11,6 @@ core_sources = files(
   'core/hardware/hardware-reader.vala',
   'core/hardware/nvml-process-reader.vala',
   'core/hardware/resource-accounting.vala',
-  'core/history/history-client.vala',
-  'core/history/history-record.vala',
   'core/performance/network-metadata.vala',
   'core/performance/performance-history.vala',
   'core/performance/performance-reader.vala',
@@ -38,7 +38,7 @@ core_sources = files(
   'core/users/logind-client.vala',
   'core/users/user-record.vala',
   'core/users/user-snapshot.vala',
-)
+) + history_model_sources
 native_sources = files('../native/process-native.c')
 network_native_sources = files('../native/network-native.c')
 hardware_native_sources = files('../native/intel-native.c', '../native/nvml-native.c',

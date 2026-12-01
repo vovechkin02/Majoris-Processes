@@ -48,7 +48,7 @@ namespace Processes {
         }
 
         /** Reads a single interface dictionary for a loaded object. */
-        private Variant properties (string path, string interface_name, Cancellable request)
+        private Variant read_properties (string path, string interface_name, Cancellable request)
             throws Error {
             var result = connection.call_sync (owner, path, "org.freedesktop.DBus.Properties",
                 "GetAll", new Variant ("(s)", interface_name), new VariantType ("(a{sv})"),
@@ -474,7 +474,7 @@ namespace Processes {
             verify_owner (record);
             var path_reply = read_manager ("GetUnit", new Variant ("(s)", record.name), "(o)",
                 request);
-            var dictionary = properties (path_reply.get_child_value (0).get_string (), UNIT,
+            var dictionary = read_properties (path_reply.get_child_value (0).get_string (), UNIT,
                 request);
             string[] keys = dependencies ? new string[] { "Requires", "Wants", "Requisite",
                 "BindsTo", "PartOf", "Before", "After", "Conflicts", "RequiredBy", "WantedBy",
@@ -576,8 +576,8 @@ namespace Processes {
             DBusConnection? bus = null;
             uint subscription = 0;
             try {
-                var address = DBusAddress.get_for_bus_sync (user_scope ? BusType.SESSION :
-                    BusType.SYSTEM, null);
+                var bus_type = user_scope ? BusType.SESSION : BusType.SYSTEM;
+                var address = bus_type.get_address_sync ();
                 bus = new DBusConnection.for_address_sync (address,
                     DBusConnectionFlags.AUTHENTICATION_CLIENT |
                     DBusConnectionFlags.MESSAGE_BUS_CONNECTION, null, null);
@@ -641,7 +641,7 @@ namespace Processes {
             var reply = read_manager ("GetUnitByPID", new Variant ("(u)", (uint) identity.pid),
                 "(o)", request);
             var unit_path = reply.get_child_value (0).get_string ();
-            var fields = properties (unit_path, UNIT, request);
+            var fields = read_properties (unit_path, UNIT, request);
             var id = value (fields, "Id", "s");
             if (id == null || !id.get_string ().has_suffix (".service")) {
                 throw new IOError.NOT_FOUND ("The manager did not resolve a service for this process");

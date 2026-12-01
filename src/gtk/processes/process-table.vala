@@ -143,8 +143,8 @@ namespace Processes {
                     break;
                 }
                 var fields = entry.split (":");
-                uint index;
-                int width;
+                uint index = 0;
+                int width = 0;
                 if (fields.length != 3 || !uint.try_parse (fields[0], out index) ||
                     index >= columns.length || seen.contains (index) ||
                     !int.try_parse (fields[1], out width) ||
@@ -257,9 +257,12 @@ namespace Processes {
             columns.get (4).title = disk < 0 ? "Disk" : "Disk · peak %.0f%%".printf (disk);
             var flags = settings.get_boolean ("decimal-units") ? FormatSizeFlags.DEFAULT :
                 FormatSizeFlags.IEC_UNITS;
-            string rate = network < 0 ? "" : (settings.get_boolean ("network-bits") ?
-                "%.2f Mbit/s".printf (network * 8 / 1000000) :
-                format_size_full ((uint64) network, flags) + "/s");
+            string rate = "";
+            if (network >= 0) {
+                rate = settings.get_boolean ("network-bits") ?
+                    "%.2f Mbit/s".printf (network * 8 / 1000000) :
+                    format_size ((uint64) network, flags) + "/s";
+            }
             columns.get (5).title = "Network (observed)" + (rate == "" ? "" : " · peak " + rate);
             columns.get (6).title = gpu < 0 ? "GPU (observed engine)" :
                 "GPU · peak %.0f%%".printf (gpu);
@@ -536,7 +539,7 @@ namespace Processes {
             if (value < 0) {
                 return "—";
             }
-            return (partial ? "≥" : "") + format_size_full ((uint64) value,
+            return (partial ? "≥" : "") + format_size ((uint64) value,
                 settings.get_boolean ("decimal-units") ? FormatSizeFlags.DEFAULT :
                 FormatSizeFlags.IEC_UNITS) + (rate ? "/s" : "");
         }

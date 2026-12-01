@@ -168,10 +168,10 @@ namespace Processes {
                     resource.description = model == "" ? "Aggregate logical CPU time" : model;
                     resource.add ("Logical processors", "", logical_cpus);
                     string flags = "";
-                    foreach (var line in cpuinfo.split ("\n")) {
-                        var colon = line.index_of_char (':');
-                        if (colon > 0 && line.substring (0, colon).strip () == "flags") {
-                            flags = line.substring (colon + 1).strip ();
+                    foreach (var cpuinfo_line in cpuinfo.split ("\n")) {
+                        var colon = cpuinfo_line.index_of_char (':');
+                        if (colon > 0 && cpuinfo_line.substring (0, colon).strip () == "flags") {
+                            flags = cpuinfo_line.substring (colon + 1).strip ();
                             break;
                         }
                     }
@@ -221,7 +221,7 @@ namespace Processes {
 
         /** Parses a finite nonnegative decimal using GLib's locale-independent conversion. */
         private static double decimal_at (string[] fields, int index) {
-            double number;
+            double number = 0;
             if (index >= fields.length || !double.try_parse (fields[index], out number) ||
                 !(number >= 0 && number <= double.MAX)) {
                 return -1;

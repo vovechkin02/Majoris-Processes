@@ -86,7 +86,7 @@ namespace Processes {
                     return first == "—" ? 1 : -1;
                 }
                 double a;
-                double b;
+                double b = 0;
                 int comparison = double.try_parse (first, out a) && double.try_parse (second, out b) ?
                     (a < b ? -1 : a > b ? 1 : 0) : strcmp (first, second);
                 return descending ? -comparison : comparison;

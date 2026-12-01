@@ -17,8 +17,8 @@ namespace Processes {
             rows = new ListStore (typeof (HistoryRecord));
             var lines = text.split ("\n");
             var header = lines[0].split ("\t");
-            int days;
-            int64 last;
+            int days = 0;
+            int64 last = 0;
             if (header.length != 5 || (header[0] != "history-v1" && header[0] != "history-v2" &&
                 header[0] != "history-v3" && header[0] != "history-v4") ||
                 !int.try_parse (header[1], out days) ||

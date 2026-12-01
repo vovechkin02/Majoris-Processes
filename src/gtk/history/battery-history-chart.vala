@@ -51,7 +51,7 @@ namespace Processes {
             if (lines[0] == "battery-v1\t0" || truncated) {
                 foreach (var line in lines) {
                     var fields = line.split ("\t");
-                    int64 time;
+                    int64 time = 0;
                     double charge;
                     double power;
                     if (fields.length != 4 || !int64.try_parse (fields[0], out time) ||

@@ -59,8 +59,7 @@ startup_test = executable(
 )
 history_test = executable(
   'test-history-models',
-  files('../src/core/history/history-client.vala', '../src/core/history/history-record.vala',
-    'unit/test-history-models.vala') + [version_source],
+  history_model_sources + files('unit/test-history-models.vala') + [version_source],
   dependencies: core_deps,
 )
 network_test_library = shared_library(

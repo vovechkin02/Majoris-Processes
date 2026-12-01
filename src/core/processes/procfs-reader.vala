@@ -137,8 +137,8 @@ namespace Processes {
 
         /** Parses a nonnegative decimal counter; returns negative when absent or invalid. */
         internal static int64 counter (string text) {
-            int64 value;
-            if (!int64.try_parse (text, out value) || value < 0) {
+            int64 value = 0;
+            if (text == "" || !int64.try_parse (text, out value) || value < 0) {
                 return -1;
             }
             return value;
@@ -169,10 +169,10 @@ namespace Processes {
                 return null;
             }
             int parent;
-            int nice_value;
-            uint64 start;
-            uint64 user_ticks;
-            uint64 system_ticks;
+            int nice_value = 0;
+            uint64 start = 0;
+            uint64 user_ticks = 0;
+            uint64 system_ticks = 0;
             if (!int.try_parse (values[1], out parent) ||
                 !uint64.try_parse (values[19], out start) ||
                 !uint64.try_parse (values[11], out user_ticks) ||
@@ -221,7 +221,7 @@ namespace Processes {
             var stat = read_text (Path.build_filename (path, "stat"));
             var status = read_text (Path.build_filename (path, "status"));
             var uid_text = field (status, "Uid").split ("\t");
-            uint uid;
+            uint uid = 0;
             if (uid_text.length == 0 || !uint.try_parse (uid_text[0].strip (), out uid)) {
                 return null;
             }

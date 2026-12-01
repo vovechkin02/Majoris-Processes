@@ -107,7 +107,7 @@ namespace Processes {
                 return observation;
             }
             uint count = 0;
-            string? name;
+            string? name = null;
             while (remaining > 0 && count < MAX_PROCESS_DESCRIPTORS &&
                 (name = directory.read_name ()) != null) {
                 request.set_error_if_cancelled ();

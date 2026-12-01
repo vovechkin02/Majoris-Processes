@@ -95,10 +95,10 @@ namespace Processes {
             }
             var left = line.substring (0, separator).split (" ");
             var right = line.substring (separator + 3).split (" ");
-            int mount_id;
+            int mount_id = 0;
             var pair = left.length > 2 ? left[2].split (":") : new string[0];
-            uint major_number;
-            uint minor_number;
+            uint major_number = 0;
+            uint minor_number = 0;
             if (left.length < 6 || right.length < 3 ||
                 !int.try_parse (left[0], out mount_id) || mount_id <= 0 || pair.length != 2 ||
                 !uint.try_parse (pair[0], out major_number) ||
@@ -161,8 +161,8 @@ namespace Processes {
         /** Resolves only the kernel-reported device name; never interpolates a shell command. */
         public static string? resolve_block_device (string number) {
             var pair = number.split (":");
-            uint major_number;
-            uint minor_number;
+            uint major_number = 0;
+            uint minor_number = 0;
             if (pair.length != 2 || !uint.try_parse (pair[0], out major_number) ||
                 !uint.try_parse (pair[1], out minor_number)) {
                 return null;

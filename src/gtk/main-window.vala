@@ -135,7 +135,7 @@ namespace Processes {
         private ulong settings_handler;
 
         /** Creates navigation and restores window preferences without sampling the host. */
-        public MainWindow (Gtk.Application application, Settings settings,
+        internal MainWindow (Gtk.Application application, Settings settings,
             DesktopMonitor? monitor = null) {
             Object (application: application);
             this.settings = settings;
@@ -330,7 +330,7 @@ namespace Processes {
                 }
                 return modifiers != 0;
             });
-            dialog.add_controller (controller);
+            ((Gtk.Widget) dialog).add_controller (controller);
             dialog.response.connect ((response) => {
                 if (response == "apply" && accelerator != "") {
                     settings.set_strv ("open-processes-shortcut", { accelerator });

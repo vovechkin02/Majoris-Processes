@@ -24,8 +24,8 @@ namespace Processes {
             uint position = 0;
             foreach (var entry in settings.get_strv (key)) {
                 var fields = entry.split (":");
-                uint index;
-                int width;
+                uint index = 0;
+                int width = 0;
                 if (position >= columns.length) {
                     break;
                 }

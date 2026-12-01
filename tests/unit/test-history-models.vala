@@ -33,7 +33,7 @@ namespace Processes.Tests {
     /** Rejects an incompatible protocol or invalid counter rather than displaying zero. */
     private void test_invalid_report () {
         string[] cases = {
-            "history-v3\t30\t0\t0\tunknown\n",
+            "history-v5\t30\t0\t0\tunknown\n",
             "history-v1\t31\t0\t0\tunknown\n",
             "history-v1\t30\t0\t0\tunknown\napp%3Aa\tA\tNaN\t1\t1\t1\t-\t-\t-\t-\t1\n",
         };

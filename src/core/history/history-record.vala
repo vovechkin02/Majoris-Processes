@@ -87,7 +87,7 @@ namespace Processes {
                 return date.format ("%Y-%m-%d %H:%M");
             }
             if ((column >= 3 && column <= 8) || column == 12 || column == 13) {
-                return format_size_full ((uint64) value, decimal_units ? FormatSizeFlags.DEFAULT :
+                return format_size ((uint64) value, decimal_units ? FormatSizeFlags.DEFAULT :
                     FormatSizeFlags.IEC_UNITS);
             }
             if (column == 10) {

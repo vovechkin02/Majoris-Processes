@@ -164,8 +164,8 @@ namespace Processes {
             for (uint index = 0; index < rows.get_n_items (); index++) {
                 var row = (InspectionRecord) rows.get_item (index);
                 var old = old_rows.lookup (row.cell (0) + ":" + row.cell (7));
-                uint64 before;
-                uint64 after;
+                uint64 before = 0;
+                uint64 after = 0;
                 if (old != null && row.cell (7) != "—" &&
                     uint64.try_parse (old.cell (2), out before) &&
                     uint64.try_parse (row.cell (2), out after) && after >= before) {

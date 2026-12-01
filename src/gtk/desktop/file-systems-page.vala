@@ -162,7 +162,7 @@ namespace Processes {
 
         /** Formats capacity using the selected unit convention. */
         private string capacity_text (double value) {
-            return value < 0 ? "Unavailable" : format_size_full ((uint64) value,
+            return value < 0 ? "Unavailable" : format_size ((uint64) value,
                 settings.get_boolean ("decimal-units") ? FormatSizeFlags.DEFAULT :
                 FormatSizeFlags.IEC_UNITS);
         }

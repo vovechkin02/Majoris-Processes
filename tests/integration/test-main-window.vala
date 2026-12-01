@@ -2,14 +2,16 @@ namespace Processes.Tests {
     /** Instantiates the actual template and verifies navigation and persisted defaults. */
     private void test_navigation () {
         var app = new Application ();
-        try {
-            app.register (null);
-        } catch (Error error) {
-            Test.message ("Application registration failed: %s", error.message);
-            Test.fail ();
-            return;
-        }
+        Idle.add (() => {
+            verify_navigation (app);
+            app.quit ();
+            return Source.REMOVE;
+        });
+        assert (app.run ({ "test-main-window" }) == 0);
+    }
 
+    /** Exercises the registered application before its normal D-Bus shutdown. */
+    private void verify_navigation (Application app) {
         var settings = new Settings ("com.majoris.processes");
         settings.reset ("default-page");
         settings.reset ("window-width");
@@ -355,6 +357,17 @@ namespace Processes.Tests {
         history.append (sample);
         var chart = new PerformanceChart ();
         assert (chart.show_metric (history, disk.id, 0, 0, sample.time_us, 60, 1) == 100);
+        settings.set_boolean ("decimal-units", false);
+        settings.set_boolean ("network-bits", false);
+        var summary = new PerformanceResource (DesktopSummary.RESOURCE, "Summary");
+        summary.add ("Busiest network interface", "B/s", 2048);
+        sample.add (summary);
+        invalid_table.update_host_summary (sample);
+        var network_column = (Gtk.ColumnViewColumn) invalid_view.columns.get_item (5);
+        assert (network_column.title == "Network (observed) · peak " +
+            format_size (2048, FormatSizeFlags.IEC_UNITS) + "/s");
+        settings.reset ("decimal-units");
+        settings.reset ("network-bits");
     }
 
     /** Initializes GTK and registers the isolated window test. */

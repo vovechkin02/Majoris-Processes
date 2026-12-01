@@ -265,7 +265,7 @@ namespace Processes {
                 case 3:
                     return metric ("%.1f%%".printf (record.cpu), record.cpu_count, record);
                 case 4:
-                    return metric (format_size_full (record.memory, settings.get_boolean ("decimal-units") ?
+                    return metric (format_size (record.memory, settings.get_boolean ("decimal-units") ?
                         FormatSizeFlags.DEFAULT : FormatSizeFlags.IEC_UNITS),
                         record.memory_count, record);
                 case 5:

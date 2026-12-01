@@ -17,7 +17,7 @@ namespace Processes {
             var result = new HashTable<string, PackageEnergy> (str_hash, str_equal);
             try {
                 var directory = Dir.open (root);
-                string? name;
+                string? name = null;
                 uint count = 0;
                 while (count++ < 64 && (name = directory.read_name ()) != null) {
                     if (name.split (":").length != 2) {

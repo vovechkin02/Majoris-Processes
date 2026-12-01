@@ -174,7 +174,7 @@ namespace Processes {
                     return record.cpu_percent < 0 ? "—" : "%.1f%%".printf (record.cpu_percent);
                 case 7:
                     return record.memory_bytes == uint64.MAX ? "—" :
-                        format_size_full (record.memory_bytes, settings.get_boolean ("decimal-units") ?
+                        format_size (record.memory_bytes, settings.get_boolean ("decimal-units") ?
                             FormatSizeFlags.DEFAULT : FormatSizeFlags.IEC_UNITS);
                 default:
                     return record.load_state;
