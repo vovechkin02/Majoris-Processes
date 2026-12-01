@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+    <template class="ProcessesBatteryHistoryChart" parent="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">8</property>
+        <child>
+            <object class="GtkDropDown" id="battery">
+                <property name="tooltip-text">Select battery</property>
+            </object>
+        </child>
+        <child>
+            <object class="GtkDropDown" id="metric">
+                <property name="tooltip-text">Select battery measurement</property>
+                <property name="model">
+                    <object class="GtkStringList">
+                        <items>
+                            <item>Charge (%)</item>
+                            <item>Signed power (W)</item>
+                        </items>
+                    </object>
+                </property>
+            </object>
+        </child>
+        <child>
+            <object class="GtkDrawingArea" id="plot">
+                <property name="content-width">480</property>
+                <property name="content-height">150</property>
+                <property name="hexpand">true</property>
+                <property name="tooltip-text">Battery observations over time; gaps are not interpolated</property>
+            </object>
+        </child>
+        <child>
+            <object class="GtkLabel" id="summary">
+                <property name="wrap">true</property>
+                <property name="xalign">0</property>
+            </object>
+        </child>
+    </template>
+</interface>

@@ -1,0 +1,7 @@
+{
+    "uuid": "processes-monitor@majoris.com",
+    "name": "Processes Desktop Monitor",
+    "description": "Optional resource graph, keyboard shortcut, and compact window integration for Processes.",
+    "shell-version": ["48"],
+    "version": 1
+}

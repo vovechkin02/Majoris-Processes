@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+    <requires lib="gtk" version="4.14"/>
+    <object class="GtkBox" id="editor">
+        <property name="orientation">vertical</property>
+        <property name="spacing">8</property>
+        <child>
+            <object class="GtkLabel">
+                <property name="label">Name</property>
+                <property name="xalign">0</property>
+                <property name="mnemonic-widget">name_entry</property>
+            </object>
+        </child>
+        <child>
+            <object class="GtkEntry" id="name_entry">
+                <property name="max-length">1024</property>
+            </object>
+        </child>
+        <child>
+            <object class="GtkLabel">
+                <property name="label">Desktop entry Exec command</property>
+                <property name="xalign">0</property>
+                <property name="mnemonic-widget">command_entry</property>
+            </object>
+        </child>
+        <child>
+            <object class="GtkEntry" id="command_entry">
+                <property name="max-length">16384</property>
+                <property name="placeholder-text">/usr/bin/application --option</property>
+            </object>
+        </child>
+    </object>
+</interface>

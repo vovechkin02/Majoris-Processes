@@ -1,0 +1,37 @@
+.TH MAJORIS-PROCESSES 1 "December 2026" "Majoris Processes 0.12.1" "User Commands"
+.SH NAME
+majoris-processes \- manage processes and monitor system resources
+.SH SYNOPSIS
+.B majoris-processes
+.RI [ OPTIONS ]
+.SH DESCRIPTION
+Processes is a graphical task manager for Majoris OS. It displays processes,
+performance measurements, application history, startup applications, users,
+services, and file systems.
+.SH OPTIONS
+.TP
+.B --version
+Print the application version and exit.
+.TP
+.B --help
+Print command-line help.
+.TP
+.BI --page " PAGE"
+Open a page: processes, performance, app-history, startup-apps, users, details,
+services, file-systems, or settings.
+.TP
+.BI --pid " PID"
+Inspect a positive decimal process identifier in Details.
+.TP
+.B --compact
+Open the compact resource monitor.
+.TP
+.B --background
+Start background monitoring only when enabled in application settings.
+.PP
+Use at most one navigation option. Hardware metrics and administrative actions
+are subject to platform support and operating system permissions.
+.SH SEE ALSO
+.BR systemctl (1),
+.BR loginctl (1),
+.BR proc (5)

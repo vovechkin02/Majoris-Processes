@@ -1,0 +1,13 @@
+namespace Processes {
+    /** Product version generated from the authoritative Meson project version. */
+    public const string VERSION = @VERSION@;
+
+    /** Absolute installation path of the restricted signal helper. */
+    internal const string ACTION_HELPER = @ACTION_HELPER@;
+
+    /** Absolute path of the installed unprivileged history command. */
+    internal const string HISTORY_HELPER = @HISTORY_HELPER_QUOTED@;
+
+    /** Absolute installation path of the unprivileged diagnostics command. */
+    internal const string DIAGNOSTICS_HELPER = @DIAGNOSTICS_HELPER@;
+}

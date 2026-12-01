@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+    <requires lib="gtk" version="4.14"/>
+    <template class="ProcessesServiceProperties" parent="GtkWindow">
+        <property name="default-width">800</property>
+        <property name="default-height">560</property>
+        <property name="destroy-with-parent">true</property>
+        <property name="title">Service Properties</property>
+        <child>
+            <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="spacing">8</property>
+                <property name="margin-start">8</property>
+                <property name="margin-end">8</property>
+                <property name="margin-top">8</property>
+                <property name="margin-bottom">8</property>
+                <child>
+                    <object class="GtkLabel" id="identity_label">
+                        <property name="xalign">0</property>
+                        <property name="ellipsize">end</property>
+                        <style><class name="title-3"/></style>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkBox">
+                        <property name="spacing">8</property>
+                        <child>
+                            <object class="GtkDropDown" id="section">
+                                <property name="hexpand">true</property>
+                                <property name="tooltip-text">Service section</property>
+                                <property name="model">
+                                    <object class="GtkStringList">
+                                        <items>
+                                            <item>General</item>
+                                            <item>Dependencies</item>
+                                            <item>Configuration</item>
+                                            <item>Logs</item>
+                                        </items>
+                                    </object>
+                                </property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkButton" id="refresh_button">
+                                <property name="label">Refresh</property>
+                            </object>
+                        </child>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkLabel" id="status">
+                        <property name="wrap">true</property>
+                        <property name="xalign">0</property>
+                        <style><class name="dim-label"/></style>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkScrolledWindow">
+                        <property name="hexpand">true</property>
+                        <property name="vexpand">true</property>
+                        <property name="has-frame">true</property>
+                        <child>
+                            <object class="GtkTextView" id="content">
+                                <property name="editable">false</property>
+                                <property name="monospace">true</property>
+                                <property name="wrap-mode">none</property>
+                                <property name="left-margin">8</property>
+                                <property name="right-margin">8</property>
+                                <property name="top-margin">8</property>
+                                <property name="bottom-margin">8</property>
+                            </object>
+                        </child>
+                    </object>
+                </child>
+            </object>
+        </child>
+    </template>
+</interface>

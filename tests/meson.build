@@ -1,0 +1,162 @@
+model_test = executable(
+  'test-process-models',
+  core_sources + native_sources + network_native_sources + hardware_native_sources +
+    [version_source] + files('unit/test-process-models.vala'),
+  include_directories: native_include,
+  dependencies: core_deps,
+)
+window_test = executable(
+  'test-main-window',
+  core_sources + native_sources + network_native_sources + hardware_native_sources +
+    window_sources + application_sources + [version_source] +
+    files('integration/test-main-window.vala') + resources,
+  include_directories: native_include,
+  dependencies: app_deps,
+  vala_args: resource_vala_args,
+)
+
+sampling_test = executable(
+  'test-process-sampling',
+  core_sources + native_sources + network_native_sources + hardware_native_sources +
+    [version_source] + files('unit/test-process-sampling.vala'),
+  include_directories: native_include,
+  dependencies: core_deps,
+)
+performance_test = executable(
+  'test-performance-sampling',
+  core_sources + native_sources + network_native_sources + hardware_native_sources +
+    [version_source] + files('unit/test-performance-sampling.vala'),
+  include_directories: native_include,
+  dependencies: core_deps,
+)
+inspector_test = executable(
+  'test-process-inspector',
+  core_sources + native_sources + network_native_sources + hardware_native_sources +
+    [version_source] + files('unit/test-process-inspector.vala'),
+  include_directories: native_include,
+  dependencies: core_deps,
+)
+service_test = executable(
+  'test-service-models',
+  core_sources + native_sources + network_native_sources + hardware_native_sources +
+    [version_source] + files('unit/test-service-models.vala'),
+  include_directories: native_include,
+  dependencies: core_deps,
+)
+user_test = executable(
+  'test-user-models',
+  core_sources + native_sources + network_native_sources + hardware_native_sources +
+    [version_source] + files('unit/test-user-models.vala'),
+  include_directories: native_include,
+  dependencies: core_deps,
+)
+startup_test = executable(
+  'test-startup-models',
+  core_sources + native_sources + network_native_sources + hardware_native_sources +
+    [version_source] + files('unit/test-startup-models.vala'),
+  include_directories: native_include,
+  dependencies: core_deps,
+)
+history_test = executable(
+  'test-history-models',
+  files('../src/core/history/history-client.vala', '../src/core/history/history-record.vala',
+    'unit/test-history-models.vala') + [version_source],
+  dependencies: core_deps,
+)
+network_test_library = shared_library(
+  'processes-network-test',
+  network_native_sources,
+  include_directories: native_include,
+  install: false,
+)
+native_test_library = shared_library(
+  'processes-native-test',
+  native_sources,
+  include_directories: native_include,
+  install: false,
+)
+
+test_env = environment()
+test_env.set('GSETTINGS_SCHEMA_DIR', schema_dir)
+test_env.set('GSETTINGS_BACKEND', 'memory')
+test_env.set('GTK_A11Y', 'none')
+
+test('Process identity and metadata', model_test, suite: 'unit')
+test('Desktop metadata and navigation contract', python,
+  args: [files('unit/test_source_contract.py'), meson.project_source_root()],
+  suite: 'unit')
+test('Declaration documentation coverage', python,
+  args: [files('../tools/check_documentation.py'), meson.project_source_root()],
+  suite: 'unit')
+test('Command-line version and argument handling', python,
+  args: [files('integration/test_cli.py'), processes_exe, meson.project_version()],
+  env: test_env, suite: 'integration', depends: [schema_target])
+test('Window navigation and preference persistence', python,
+  args: [files('integration/run_gui_test.py'), window_test],
+  env: test_env, suite: 'integration', depends: [schema_target], timeout: 45)
+
+test('History storage and interval accounting', python,
+  args: ['-B', files('unit/test_history.py')], suite: 'unit', timeout: 45)
+test('Unified resource accounting and history migration', python,
+  args: ['-B', files('unit/test_resource_accounting.py')], suite: 'unit', timeout: 45)
+test('History protocol validation', history_test, suite: 'unit')
+test('Startup precedence, editing and activation accounting', startup_test, suite: 'unit')
+test('Login records, scope membership and resource accounting', user_test, suite: 'unit')
+test('Service models and scoped output arguments', service_test, suite: 'unit')
+test('Process inspection lifetime and section isolation', inspector_test, suite: 'unit')
+test('Procfs sampling and grouping', sampling_test, suite: 'unit')
+test('Restricted Linux process operations', python,
+  args: [files('integration/test_native_actions.py'), signal_helper, native_test_library],
+  suite: 'integration', timeout: 30)
+
+test('Performance sampling and bounded history', performance_test, suite: 'unit')
+test('Local network address adapter', python,
+  args: [files('integration/test_network_addresses.py'), network_test_library],
+  suite: 'integration')
+
+subdir('fixtures/nvml')
+nvml_test_library = shared_library(
+  'processes-nvml-test',
+  hardware_native_sources,
+  include_directories: native_include,
+  dependencies: dl_dep,
+  install: false,
+)
+nvml_test_env = environment()
+nvml_test_env.set('LD_LIBRARY_PATH', nvml_fixture_dir)
+test('Optional NVIDIA device telemetry ABI', python,
+  args: [files('integration/test_nvml_adapter.py'), nvml_test_library],
+  env: nvml_test_env, depends: [nvml_fixture], suite: 'integration')
+
+test('Diagnostic search, sampling and resource limits', python,
+  args: ['-B', files('unit/test_diagnostics.py')], suite: 'unit', timeout: 45)
+
+desktop_test = executable(
+  'test-desktop-models',
+  core_sources + native_sources + network_native_sources + hardware_native_sources +
+    [version_source] + files('unit/test-desktop-models.vala'),
+  include_directories: native_include,
+  dependencies: core_deps,
+)
+test('Desktop summary, resource alerts and mount identities', desktop_test, suite: 'unit')
+node = find_program('node', required: false)
+if node.found()
+  test('Desktop graph freshness and retention', node,
+    args: ['--test', files('unit/test_desktop_graph.mjs')], suite: 'unit')
+  test('Compositor process lifetime and restart eligibility', node,
+    args: ['--test', files('unit/test_window_model.mjs')], suite: 'unit')
+endif
+
+test('Independent payload and NVIDIA estimates, startup fallback', python,
+  args: ['-B', files('unit/test_priority_accounting.py')], suite: 'unit', timeout: 45)
+
+test('Advanced diagnostics lifetime, wait relationships and private dump storage', python,
+  args: ['-B', files('unit/test_advanced_diagnostics.py')], suite: 'unit', timeout: 45)
+
+# Debian-only release contract; the fixtures never install or execute a package.
+dpkg_deb = find_program('dpkg-deb', required: false)
+dpkg_parsechangelog = find_program('dpkg-parsechangelog', required: false)
+if dpkg_deb.found() and dpkg_parsechangelog.found()
+  test('Debian payload and ISO staging contract', python,
+    args: ['-B', files('release/test_package_contract.py')], suite: 'release', timeout: 60)
+endif

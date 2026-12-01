@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+    <requires lib="gtk" version="4.14"/>
+    <template class="ProcessesHistoryPage" parent="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="hexpand">true</property>
+        <property name="vexpand">true</property>
+        <property name="spacing">8</property>
+        <property name="margin-start">8</property>
+        <property name="margin-end">8</property>
+        <property name="margin-top">8</property>
+        <property name="margin-bottom">8</property>
+        <child>
+            <object class="GtkBox">
+                <property name="spacing">8</property>
+                <child>
+                    <object class="GtkSearchEntry" id="search">
+                        <property name="hexpand">true</property>
+                        <property name="placeholder-text">Search application history</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="refresh_button">
+                        <property name="label">Refresh</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="export_button">
+                        <property name="label">Export CSV</property>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkBox">
+                <property name="spacing">8</property>
+                <child>
+                    <object class="GtkDropDown" id="period">
+                        <property name="tooltip-text">Reporting period (UTC calendar days)</property>
+                        <property name="model">
+                            <object class="GtkStringList">
+                                <items>
+                                    <item>Today (UTC)</item>
+                                    <item>7 days</item>
+                                    <item>30 days</item>
+                                    <item>90 days</item>
+                                    <item>All retained</item>
+                                </items>
+                            </object>
+                        </property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkDropDown" id="sort_column">
+                        <property name="tooltip-text">Sort by column</property>
+                        <property name="model">
+                            <object class="GtkStringList">
+                                <items>
+                                    <item>Name</item>
+                                    <item>CPU Time</item>
+                                    <item>Runtime</item>
+                                    <item>Average Memory</item>
+                                    <item>Peak Memory</item>
+                                    <item>Disk Read</item>
+                                    <item>Disk Write</item>
+                                    <item>Network Received</item>
+                                    <item>Network Sent</item>
+                                    <item>GPU Time</item>
+                                    <item>Estimated Energy</item>
+                                    <item>Last Used</item>
+                                    <item>Socket Received</item>
+                                    <item>Socket Sent</item>
+                                    <item>Estimated NVIDIA Time</item>
+                                </items>
+                            </object>
+                        </property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkToggleButton" id="descending">
+                        <property name="icon-name">view-sort-descending-symbolic</property>
+                        <property name="tooltip-text">Descending sort</property>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkBox">
+                <property name="spacing">8</property>
+                <child>
+                    <object class="GtkButton" id="enable_button">
+                        <property name="label">Enable collection</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="disable_button">
+                        <property name="label">Disable collection</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="reset_button">
+                        <property name="label">Reset history</property>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkBox">
+                <property name="spacing">8</property>
+                <child>
+                    <object class="GtkLabel">
+                        <property name="label">Keep history for</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkDropDown" id="retention">
+                        <property name="model">
+                            <object class="GtkStringList">
+                                <items>
+                                    <item>7 days</item>
+                                    <item>30 days</item>
+                                    <item>90 days</item>
+                                    <item>365 days</item>
+                                </items>
+                            </object>
+                        </property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="device_history_button">
+                        <property name="label">Battery and startup history</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="retention_button">
+                        <property name="label">Apply retention</property>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkScrolledWindow">
+                <property name="hexpand">true</property>
+                <property name="vexpand">true</property>
+                <child>
+                    <object class="GtkColumnView" id="history_view">
+                        <property name="reorderable">true</property>
+                        <property name="show-column-separators">true</property>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkLabel">
+                <property name="label">Observed usage only. Memory is combined RSS, GPU time is visible engine time, and energy is an estimated share of CPU package energy. Network columns are observed systemd IP bytes. Socket columns are separately observed TCP/UDP payload bytes; never add these sources together. NVIDIA time is an estimate from adjacent vendor samples, separate from DRM engine time.</property>
+                <property name="wrap">true</property>
+                <property name="xalign">0</property>
+                <style><class name="dim-label"/></style>
+            </object>
+        </child>
+        <child>
+            <object class="GtkLabel" id="status">
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <property name="selectable">true</property>
+            </object>
+        </child>
+    </template>
+</interface>

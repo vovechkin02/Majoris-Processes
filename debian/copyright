@@ -1,0 +1,10 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Majoris Processes
+Comment: Local qualification metadata only. The owner must establish copyright
+ and licensing, and replace the provisional maintainer contact before release.
+
+Files: *
+Copyright: Copyright holder(s) not specified in supplied repository.
+License: LicenseRef-Not-Specified
+ The supplied repository does not identify a distribution license. This record
+ does not grant any license or permission to redistribute the software.

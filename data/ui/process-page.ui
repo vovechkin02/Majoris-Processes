@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+    <requires lib="gtk" version="4.14"/>
+    <requires lib="Adw" version="1.5"/>
+    <template class="ProcessesProcessPage" parent="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="hexpand">true</property>
+        <property name="vexpand">true</property>
+        <property name="spacing">8</property>
+        <child>
+            <object class="GtkBox">
+                <property name="spacing">8</property>
+                <property name="margin-start">8</property>
+                <property name="margin-end">8</property>
+                <property name="margin-top">8</property>
+                <child>
+                    <object class="GtkSearchEntry" id="search">
+                        <property name="hexpand">true</property>
+                        <property name="placeholder-text">Search processes</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton">
+                        <property name="label">Run new task</property>
+                        <property name="action-name">process.run</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton">
+                        <property name="label">End task</property>
+                        <property name="action-name">process.end</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkMenuButton" id="actions_button">
+                        <property name="icon-name">view-more-symbolic</property>
+                        <property name="tooltip-text">Process actions</property>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkBox">
+                <property name="spacing">8</property>
+                <property name="margin-start">8</property>
+                <property name="margin-end">8</property>
+                <child>
+                    <object class="GtkDropDown" id="grouping">
+                        <property name="tooltip-text">Process grouping</property>
+                        <property name="model">
+                            <object class="GtkStringList">
+                                <items><item>Applications</item><item>Process tree</item><item>Flat list</item></items>
+                            </object>
+                        </property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkDropDown" id="filter">
+                        <property name="tooltip-text">Process filter</property>
+                        <property name="model">
+                            <object class="GtkStringList">
+                                <items><item>All processes</item><item>My processes</item><item>Active processes</item><item>Selected processes</item></items>
+                            </object>
+                        </property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkDropDown" id="sort_column">
+                        <property name="tooltip-text">Sort by</property>
+                        <property name="model">
+                            <object class="GtkStringList">
+                                <items><item>Name</item><item>CPU</item><item>Memory</item><item>Disk</item><item>PID</item><item>User</item><item>GPU (client)</item></items>
+                            </object>
+                        </property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkToggleButton" id="descending">
+                        <property name="icon-name">view-sort-descending-symbolic</property>
+                        <property name="tooltip-text">Descending sort</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkMenuButton" id="columns_button">
+                        <property name="icon-name">view-list-symbolic</property>
+                        <property name="tooltip-text">Choose columns</property>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkScrolledWindow">
+                <property name="hexpand">true</property>
+                <property name="vexpand">true</property>
+                <child>
+                    <object class="GtkColumnView" id="process_view">
+                        <property name="show-column-separators">true</property>
+                        <property name="show-row-separators">true</property>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkLabel" id="summary">
+                <property name="label">Waiting for process data…</property>
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <property name="margin-start">8</property>
+                <property name="margin-end">8</property>
+                <property name="margin-bottom">8</property>
+                <style><class name="dim-label"/></style>
+            </object>
+        </child>
+    </template>
+</interface>

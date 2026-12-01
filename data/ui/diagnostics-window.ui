@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+    <requires lib="gtk" version="4.14"/>
+    <template class="ProcessesDiagnosticsWindow" parent="GtkWindow">
+        <property name="default-width">800</property>
+        <property name="default-height">560</property>
+        <property name="destroy-with-parent">true</property>
+        <property name="title">Diagnostics</property>
+        <child>
+            <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="spacing">8</property>
+                <property name="margin-start">8</property>
+                <property name="margin-end">8</property>
+                <property name="margin-top">8</property>
+                <property name="margin-bottom">8</property>
+                <child>
+                    <object class="GtkLabel" id="heading">
+                        <property name="xalign">0</property>
+                        <property name="label">Process and system diagnostics</property>
+                        <style><class name="title-3"/></style>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkBox">
+                        <property name="spacing">8</property>
+                        <child>
+                            <object class="GtkDropDown" id="operation">
+                                <property name="hexpand">true</property>
+                                <property name="tooltip-text">Diagnostic operation</property>
+                                <property name="model">
+                                    <object class="GtkStringList">
+                                        <items>
+                                            <item>Find Open Files</item>
+                                            <item>Sample Threads / Kernel Stacks</item>
+                                            <item>Diagnostic Report</item>
+                                            <item>Recent Crash Reports</item>
+                                            <item>Generate Core Dump</item>
+                                            <item>Change Soft Limit</item>
+                                            <item>Sample User-Space Stacks</item>
+                                            <item>Analyze File-Lock Waits</item>
+                                            <item>Inspect Crash</item>
+                                            <item>Retrieve Crash Dump</item>
+                                            <item>List Managed Dumps</item>
+                                            <item>Export Managed Dump</item>
+                                            <item>Remove Managed Dump</item>
+                                        </items>
+                                    </object>
+                                </property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkButton" id="run_button">
+                                <property name="label">Run</property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkButton" id="cancel_button">
+                                <property name="label">Cancel</property>
+                                <property name="sensitive">false</property>
+                            </object>
+                        </child>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkEntry" id="argument">
+                        <property name="max-length">4096</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="export_button">
+                        <property name="label">Export Text</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkLabel" id="status">
+                        <property name="wrap">true</property>
+                        <property name="xalign">0</property>
+                        <style><class name="dim-label"/></style>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkScrolledWindow">
+                        <property name="hexpand">true</property>
+                        <property name="vexpand">true</property>
+                        <property name="has-frame">true</property>
+                        <child>
+                            <object class="GtkTextView" id="content">
+                                <property name="editable">false</property>
+                                <property name="monospace">true</property>
+                                <property name="wrap-mode">none</property>
+                                <property name="left-margin">8</property>
+                                <property name="right-margin">8</property>
+                                <property name="top-margin">8</property>
+                                <property name="bottom-margin">8</property>
+                            </object>
+                        </child>
+                    </object>
+                </child>
+            </object>
+        </child>
+    </template>
+</interface>

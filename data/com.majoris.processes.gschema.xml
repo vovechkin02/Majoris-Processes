@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+    <schema id="com.majoris.processes" path="/com/majoris/processes/">
+        <key name="default-page" type="s">
+            <choices>
+                <choice value="processes"/>
+                <choice value="performance"/>
+                <choice value="app-history"/>
+                <choice value="startup-apps"/>
+                <choice value="users"/>
+                <choice value="details"/>
+                <choice value="services"/>
+                <choice value="file-systems"/>
+                <choice value="settings"/>
+            </choices>
+            <default>'processes'</default>
+            <summary>Page displayed when a new window opens</summary>
+        </key>
+        <key name="window-width" type="i">
+            <default>960</default>
+            <range min="640" max="8192"/>
+            <summary>Last normal window width in logical pixels</summary>
+        </key>
+        <key name="window-height" type="i">
+            <default>640</default>
+            <range min="480" max="8192"/>
+            <summary>Last normal window height in logical pixels</summary>
+        </key>
+        <key name="window-maximized" type="b">
+            <default>false</default>
+            <summary>Whether to restore the window maximized</summary>
+        </key>
+        <key name="background-monitoring" type="b">
+            <default>false</default>
+            <summary>Collect desktop resource metrics while windows are closed</summary>
+        </key>
+        <key name="resource-notifications" type="b">
+            <default>false</default>
+            <summary>Show notifications for sustained resource pressure</summary>
+        </key>
+        <key name="compact-above" type="b">
+            <default>false</default>
+            <summary>Ask the desktop shell to keep the compact monitor above other windows</summary>
+        </key>
+        <key name="open-processes-shortcut" type="as">
+            <default>['&lt;Control&gt;&lt;Shift&gt;Escape']</default>
+            <summary>Desktop-shell shortcut for opening Processes</summary>
+        </key>
+        <key name="desktop-monitor-metric" type="u">
+            <default>0</default>
+            <range min="0" max="4"/>
+            <summary>Selected desktop resource graph</summary>
+        </key>
+        <key name="appearance" type="u">
+            <default>0</default>
+            <range min="0" max="2"/>
+            <summary>Appearance</summary>
+        </key>
+        <key name="process-grouping" type="u">
+            <default>0</default>
+            <range min="0" max="2"/>
+            <summary>Process grouping</summary>
+        </key>
+        <key name="process-filter" type="u">
+            <default>0</default>
+            <range min="0" max="2"/>
+            <summary>Process filter</summary>
+        </key>
+        <key name="process-refresh" type="u">
+            <default>2</default>
+            <range min="1" max="60"/>
+            <summary>Process refresh</summary>
+        </key>
+        <key name="performance-refresh" type="u">
+            <default>1</default>
+            <range min="0" max="4"/>
+            <summary>Performance refresh</summary>
+        </key>
+        <key name="custom-refresh" type="u">
+            <default>10</default>
+            <range min="1" max="60"/>
+            <summary>Custom refresh</summary>
+        </key>
+        <key name="performance-history" type="u">
+            <default>0</default>
+            <range min="0" max="2"/>
+            <summary>Performance history</summary>
+        </key>
+        <key name="graph-style" type="u">
+            <default>0</default>
+            <range min="0" max="1"/>
+            <summary>Graph style</summary>
+        </key>
+        <key name="paired-graphs" type="b">
+            <default>true</default>
+            <summary>Paired graphs</summary>
+        </key>
+        <key name="resource-previews" type="b">
+            <default>true</default>
+            <summary>Resource previews</summary>
+        </key>
+        <key name="resource-heatmaps" type="b">
+            <default>true</default>
+            <summary>Resource heatmaps</summary>
+        </key>
+        <key name="decimal-units" type="b">
+            <default>false</default>
+            <summary>Decimal units</summary>
+        </key>
+        <key name="network-bits" type="b">
+            <default>false</default>
+            <summary>Network bits</summary>
+        </key>
+        <key name="cpu-alert-threshold" type="u">
+            <default>90</default>
+            <range min="10" max="100"/>
+            <summary>Cpu alert threshold</summary>
+        </key>
+        <key name="memory-alert-threshold" type="u">
+            <default>10</default>
+            <range min="1" max="100"/>
+            <summary>Memory alert threshold</summary>
+        </key>
+        <key name="process-columns" type="as">
+            <default>[]</default>
+            <summary>Process columns</summary>
+        </key>
+        <key name="details-columns" type="as">
+            <default>[]</default>
+            <summary>Details columns</summary>
+        </key>
+        <key name="automatic-mount-capacity" type="b">
+            <default>true</default>
+            <summary>Automatic mount capacity</summary>
+        </key>
+        <key name="per-core-cpu" type="b">
+            <default>false</default>
+            <summary>Show process CPU usage relative to one logical CPU</summary>
+        </key>
+        <key name="confirm-resume" type="b">
+            <default>true</default>
+            <summary>Ask before resuming selected processes without elevation</summary>
+        </key>
+        <key name="service-columns" type="as">
+            <default>[]</default>
+            <summary>Service columns layout</summary>
+        </key>
+        <key name="startup-columns" type="as">
+            <default>[]</default>
+            <summary>Startup columns layout</summary>
+        </key>
+        <key name="user-columns" type="as">
+            <default>[]</default>
+            <summary>User columns layout</summary>
+        </key>
+        <key name="history-columns" type="as">
+            <default>[]</default>
+            <summary>History columns layout</summary>
+        </key>
+        <key name="mount-columns" type="as">
+            <default>[]</default>
+            <summary>Mount columns layout</summary>
+        </key>
+    </schema>
+</schemalist>

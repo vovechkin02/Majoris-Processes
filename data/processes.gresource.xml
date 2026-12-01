@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+    <gresource prefix="/com/majoris/processes">
+        <file>ui/main-window.ui</file>
+        <file>ui/compact-window.ui</file>
+        <file>ui/file-systems-page.ui</file>
+        <file>ui/inhibitor-window.ui</file>
+        <file>ui/diagnostics-window.ui</file>
+        <file>ui/history-page.ui</file>
+        <file>ui/battery-history-chart.ui</file>
+        <file>ui/process-page.ui</file>
+        <file>ui/process-properties.ui</file>
+        <file>ui/performance-page.ui</file>
+        <file>ui/service-page.ui</file>
+        <file>ui/service-properties.ui</file>
+        <file>ui/startup-editor.ui</file>
+        <file>ui/startup-page.ui</file>
+        <file>ui/user-page.ui</file>
+    </gresource>
+</gresources>

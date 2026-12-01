@@ -1,0 +1,17 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@ --buildsystem=meson --builddirectory=build-debian
+
+override_dh_auto_configure:
+	dh_auto_configure --builddirectory=build-debian -- --prefix=/usr --libexecdir=libexec --sysconfdir=/etc
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	dh_auto_test --builddirectory=build-debian -- --print-errorlogs
+	python3 -B tools/qualify_release.py build-debian --check-test-log
+endif
+
+# The history collector must never be enabled globally by package installation.
+override_dh_installsystemduser:
+	dh_installsystemduser --no-enable

@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+    <requires lib="gtk" version="4.14"/>
+    <template class="ProcessesUserPage" parent="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="hexpand">true</property>
+        <property name="vexpand">true</property>
+        <property name="spacing">8</property>
+        <property name="margin-start">8</property>
+        <property name="margin-end">8</property>
+        <property name="margin-top">8</property>
+        <property name="margin-bottom">8</property>
+        <child>
+            <object class="GtkBox">
+                <property name="spacing">8</property>
+                <child>
+                    <object class="GtkSearchEntry" id="search">
+                        <property name="hexpand">true</property>
+                        <property name="placeholder-text">Search users, sessions or processes</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="refresh_button">
+                        <property name="label">Refresh</property>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkBox">
+                <property name="spacing">8</property>
+                <child>
+                    <object class="GtkDropDown" id="sort_column">
+                        <property name="tooltip-text">Sort by</property>
+                        <property name="model">
+                            <object class="GtkStringList">
+                                <items><item>Name</item><item>CPU</item><item>Memory</item><item>Disk</item><item>Processes</item></items>
+                            </object>
+                        </property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkToggleButton" id="descending">
+                        <property name="icon-name">view-sort-descending-symbolic</property>
+                        <property name="tooltip-text">Descending sort</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="expand_button">
+                        <property name="label">Expand</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="properties_button">
+                        <property name="label">Properties</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="process_button">
+                        <property name="label">Go to Details</property>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkBox">
+                <property name="spacing">8</property>
+                <child>
+                    <object class="GtkDropDown" id="operation">
+                        <property name="tooltip-text">Session operation</property>
+                        <property name="model">
+                            <object class="GtkStringList">
+                                <items><item>Lock session</item><item>Activate session</item><item>Terminate session</item><item>Sign out user</item></items>
+                            </object>
+                        </property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="apply_button">
+                        <property name="label">Apply</property>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkScrolledWindow">
+                <property name="hexpand">true</property>
+                <property name="vexpand">true</property>
+                <child>
+                    <object class="GtkColumnView" id="user_view">
+                        <property name="show-column-separators">true</property>
+                        <property name="show-row-separators">true</property>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkLabel">
+                <property name="label">Visible processes only · * Partial counters · RSS can count shared pages repeatedly · Session rows are subsets of user rows · — Unavailable</property>
+                <property name="wrap">true</property>
+                <property name="xalign">0</property>
+                <style><class name="dim-label"/></style>
+            </object>
+        </child>
+        <child>
+            <object class="GtkLabel" id="status">
+                <property name="label">Waiting for login data…</property>
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <property name="selectable">true</property>
+                <style><class name="dim-label"/></style>
+            </object>
+        </child>
+    </template>
+</interface>

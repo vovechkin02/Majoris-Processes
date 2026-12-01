@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+    <requires lib="gtk" version="4.14"/>
+    <requires lib="Adw" version="1.5"/>
+    <template class="ProcessesPerformancePage" parent="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="hexpand">true</property>
+        <property name="vexpand">true</property>
+        <child>
+            <object class="GtkScrolledWindow">
+                <property name="vexpand">true</property>
+                <property name="hscrollbar-policy">never</property>
+                <child>
+                    <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="spacing">8</property>
+                        <property name="margin-start">16</property>
+                        <property name="margin-end">16</property>
+                        <property name="margin-top">16</property>
+                        <property name="margin-bottom">16</property>
+                        <child>
+                            <object class="GtkDropDown" id="resource_choice">
+                                <property name="enable-search">true</property>
+                                <property name="hexpand">true</property>
+                                <accessibility><property name="label">Performance resource</property></accessibility>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkDropDown" id="metric_choice">
+                                <property name="enable-search">true</property>
+                                <property name="hexpand">true</property>
+                                <accessibility><property name="label">Graph measurement</property></accessibility>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkBox">
+                                <property name="spacing">8</property>
+                                <child>
+                                    <object class="GtkDropDown" id="refresh_choice">
+                                        <property name="model">
+                                            <object class="GtkStringList">
+                                                <items><item>High (1 s)</item><item>Normal (2 s)</item><item>Low (5 s)</item><item>Paused</item><item>Custom</item></items>
+                                            </object>
+                                        </property>
+                                        <property name="selected">1</property>
+                                        <accessibility><property name="label">Refresh frequency</property></accessibility>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkDropDown" id="history_choice">
+                                        <property name="model">
+                                            <object class="GtkStringList">
+                                                <items><item>60 seconds</item><item>120 seconds</item><item>300 seconds</item></items>
+                                            </object>
+                                        </property>
+                                        <accessibility><property name="label">History duration</property></accessibility>
+                                    </object>
+                                </child>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkExpander" id="preview_expander">
+                                <property name="label">Resource previews</property>
+                                <child><object class="GtkBox">
+                                    <property name="orientation">vertical</property>
+                                    <property name="spacing">8</property>
+                                    <child><object class="GtkDropDown" id="preview_page"/></child>
+                                    <child><object class="GtkGrid" id="preview_grid">
+                                        <property name="column-homogeneous">true</property>
+                                        <property name="column-spacing">8</property>
+                                        <property name="row-spacing">8</property>
+                                    </object></child>
+                                </object></child>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkButton" id="disks_button">
+                                <property name="label">Open Disks</property>
+                                <property name="halign">start</property>
+                                <property name="visible">false</property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkLabel" id="status">
+                                <property name="label">Waiting for performance data…</property>
+                                <property name="xalign">0</property>
+                                <property name="wrap">true</property>
+                                <style><class name="dim-label"/></style>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkLabel" id="description">
+                                <property name="label">Waiting for performance data…</property>
+                                <property name="xalign">0</property>
+                                <property name="wrap">true</property>
+                                <style><class name="title-3"/></style>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkLabel" id="current_value">
+                                <property name="xalign">0</property>
+                                <property name="wrap">true</property>
+                                <style><class name="title-2"/></style>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkLabel" id="axis_label">
+                                <property name="xalign">0</property>
+                                <style><class name="dim-label"/></style>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkBox" id="chart_host">
+                                <property name="vexpand">true</property>
+                                <property name="orientation">vertical</property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkLabel" id="time_label">
+                                <property name="xalign">0</property>
+                                <style><class name="dim-label"/></style>
+                            </object>
+                        </child>
+                        <child><object class="GtkSeparator"/></child>
+                        <child>
+                            <object class="GtkLabel" id="details">
+                                <property name="xalign">0</property>
+                                <property name="selectable">true</property>
+                                <property name="wrap">true</property>
+                            </object>
+                        </child>
+                    </object>
+                </child>
+            </object>
+        </child>
+    </template>
+</interface>

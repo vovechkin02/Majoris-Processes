@@ -1,0 +1,15 @@
+majoris-processes (0.12.1) unstable; urgency=medium
+
+  * Improve physical GPU identity, firmware memory inventory and battery telemetry.
+  * Retain qualified activation and direct autostart observations.
+  * Persist administrative layouts and extend confirmed diagnostic operations.
+
+ -- Majoris project <maintainer@localhost>  Tue, 01 Dec 2026 11:00:00 +1100
+
+majoris-processes (0.12.0) unstable; urgency=medium
+
+  * Add local qualification packaging, installed payload checks, and live-build staging.
+  * Retain opt-in history and desktop monitoring behavior on installation.
+  * Reduce repeated application-scope resolution during history aggregation.
+
+ -- Majoris project <maintainer@localhost>  Tue, 01 Dec 2026 10:12:00 +1100

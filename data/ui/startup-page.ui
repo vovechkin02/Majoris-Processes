@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+    <requires lib="gtk" version="4.14"/>
+    <template class="ProcessesStartupPage" parent="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="hexpand">true</property>
+        <property name="vexpand">true</property>
+        <property name="spacing">8</property>
+        <property name="margin-start">8</property>
+        <property name="margin-end">8</property>
+        <property name="margin-top">8</property>
+        <property name="margin-bottom">8</property>
+        <child>
+            <object class="GtkBox">
+                <property name="spacing">8</property>
+                <child>
+                    <object class="GtkSearchEntry" id="search">
+                        <property name="hexpand">true</property>
+                        <property name="placeholder-text">Search startup entries</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="refresh_button">
+                        <property name="label">Refresh</property>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkBox">
+                <property name="spacing">8</property>
+                <child>
+                    <object class="GtkDropDown" id="scope">
+                        <property name="model">
+                            <object class="GtkStringList">
+                                <items><item>All entries</item><item>User desktop entries</item><item>System desktop entries</item><item>User services</item></items>
+                            </object>
+                        </property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkDropDown" id="sort_column">
+                        <property name="model">
+                            <object class="GtkStringList">
+                                <items><item>Name</item><item>Status</item><item>Impact</item><item>CPU time</item><item>Disk activity</item></items>
+                            </object>
+                        </property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkToggleButton" id="descending">
+                        <property name="icon-name">view-sort-descending-symbolic</property>
+                        <property name="tooltip-text">Descending sort</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="properties_button">
+                        <property name="label">Properties</property>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkBox">
+                <property name="spacing">8</property>
+                <child>
+                    <object class="GtkButton" id="add_button">
+                        <property name="label">Add</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="edit_button">
+                        <property name="label">Edit</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="enable_button">
+                        <property name="label">Enable</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="disable_button">
+                        <property name="label">Disable</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="remove_button">
+                        <property name="label">Remove</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="location_button">
+                        <property name="label">Open location</property>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkScrolledWindow">
+                <property name="hexpand">true</property>
+                <property name="vexpand">true</property>
+                <child>
+                    <object class="GtkColumnView" id="startup_view">
+                        <property name="show-column-separators">true</property>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkLabel" id="status">
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <property name="selectable">true</property>
+            </object>
+        </child>
+    </template>
+</interface>

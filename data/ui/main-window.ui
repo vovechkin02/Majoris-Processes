@@ -1,0 +1,326 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+    <requires lib="gtk" version="4.14"/>
+    <requires lib="Adw" version="1.5"/>
+    <template class="ProcessesMainWindow" parent="AdwApplicationWindow">
+        <property name="title">Processes</property>
+        <property name="default-width">960</property>
+        <property name="default-height">640</property>
+        <property name="width-request">640</property>
+        <property name="height-request">480</property>
+        <property name="content">
+            <object class="AdwToolbarView">
+                <child type="top">
+                    <object class="AdwHeaderBar">
+                        <property name="title-widget">
+                            <object class="AdwWindowTitle" id="page_title">
+                                <property name="title">Processes</property>
+                            </object>
+                        </property>
+                        <child type="end">
+                            <object class="GtkButton">
+                                <property name="icon-name">utilities-system-monitor-symbolic</property>
+                                <property name="tooltip-text">Open compact monitor</property>
+                                <property name="action-name">app.compact</property>
+                                <accessibility>
+                                    <property name="label">Open compact monitor</property>
+                                </accessibility>
+                            </object>
+                        </child>
+                    </object>
+                </child>
+                <property name="content">
+                    <object class="GtkBox">
+                        <child>
+                            <object class="GtkStackSidebar">
+                                <property name="stack">page_stack</property>
+                                <property name="width-request">176</property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkSeparator">
+                                <property name="orientation">vertical</property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkStack" id="page_stack">
+                                <property name="hexpand">true</property>
+                                <property name="vexpand">true</property>
+                                <property name="transition-type">none</property>
+                                <child>
+                                    <object class="GtkStackPage">
+                                        <property name="name">processes</property>
+                                        <property name="title">Processes</property>
+                                        <property name="child">
+                                            <object class="GtkBox" id="process_host">
+                                                <property name="orientation">vertical</property>
+                                            </object>
+                                        </property>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkStackPage">
+                                        <property name="name">performance</property>
+                                        <property name="title">Performance</property>
+                                        <property name="child">
+                                            <object class="GtkBox" id="performance_host">
+                                                <property name="orientation">vertical</property>
+                                            </object>
+                                        </property>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkStackPage">
+                                        <property name="name">app-history</property>
+                                        <property name="title">App History</property>
+                                        <property name="child">
+                                            <object class="GtkBox" id="history_host">
+                                                <property name="orientation">vertical</property>
+                                            </object>
+                                        </property>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkStackPage">
+                                        <property name="name">startup-apps</property>
+                                        <property name="title">Startup Apps</property>
+                                        <property name="child">
+                                            <object class="GtkBox" id="startup_host">
+                                                <property name="orientation">vertical</property>
+                                            </object>
+                                        </property>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkStackPage">
+                                        <property name="name">users</property>
+                                        <property name="title">Users</property>
+                                        <property name="child">
+                                            <object class="GtkBox" id="users_host">
+                                                <property name="orientation">vertical</property>
+                                            </object>
+                                        </property>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkStackPage">
+                                        <property name="name">details</property>
+                                        <property name="title">Details</property>
+                                        <property name="child">
+                                            <object class="GtkBox" id="details_host">
+                                                <property name="orientation">vertical</property>
+                                                <property name="hexpand">true</property>
+                                                <property name="vexpand">true</property>
+                                            </object>
+                                        </property>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkStackPage">
+                                        <property name="name">services</property>
+                                        <property name="title">Services</property>
+                                        <property name="child">
+                                            <object class="GtkBox" id="services_host">
+                                                <property name="orientation">vertical</property>
+                                                <property name="hexpand">true</property>
+                                                <property name="vexpand">true</property>
+                                            </object>
+                                        </property>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkStackPage">
+                                        <property name="name">file-systems</property>
+                                        <property name="title">File Systems</property>
+                                        <property name="child">
+                                            <object class="GtkBox" id="file_systems_host">
+                                                <property name="orientation">vertical</property>
+                                                <property name="vexpand">true</property>
+                                            </object>
+                                        </property>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkStackPage">
+                                        <property name="name">settings</property>
+                                        <property name="title">Settings</property>
+                                        <property name="child">
+                                            <object class="AdwPreferencesPage">
+                                                <child>
+                                                    <object class="AdwPreferencesGroup">
+                                                        <property name="title">General</property>
+                                                        <child>
+                                                            <object class="AdwSwitchRow" id="background_monitoring">
+                                                                <property name="title">Background monitoring</property>
+                                                                <property name="subtitle">Keep live resource data available after closing the window</property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwSwitchRow" id="resource_notifications">
+                                                                <property name="title">Resource notifications</property>
+                                                                <property name="subtitle">Warn about sustained high CPU or severe memory pressure</property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwSwitchRow" id="compact_above">
+                                                                <property name="title">Keep compact monitor above windows</property>
+                                                                <property name="subtitle">Requires the optional desktop-shell integration</property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwActionRow">
+                                                                <property name="title">Default page</property>
+                                                                <property name="subtitle">Page shown when opening Processes</property>
+                                                                <child type="suffix">
+                                                                    <object class="GtkDropDown" id="default_page">
+                                                                        <property name="valign">center</property>
+                                                                        <accessibility>
+                                                                            <property name="label">Default page</property>
+                                                                        </accessibility>
+                                                                    </object>
+                                                                </child>
+                                                            </object>
+                                                        </child>
+                                                    </object>
+                                                </child>
+                                                <child>
+                                                    <object class="AdwPreferencesGroup">
+                                                        <property name="title">Monitoring and presentation</property>
+                                                        <child>
+                                                            <object class="AdwComboRow" id="shortcut_preset">
+                                                                <property name="title">Open Processes shortcut</property>
+                                                                <property name="subtitle">Requires the optional desktop-shell integration</property>
+                                                                <property name="model"><object class="GtkStringList"><items>
+                                                                    <item>Ctrl+Shift+Esc</item><item>Super+Shift+Esc</item>
+                                                                    <item>Disabled</item><item>Custom</item>
+                                                                </items></object></property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwActionRow">
+                                                                <property name="title">Custom shortcut</property>
+                                                                <property name="subtitle">Enter a modified key combination</property>
+                                                                <child type="suffix">
+                                                                    <object class="GtkButton" id="record_shortcut">
+                                                                        <property name="label">Record</property>
+                                                                        <property name="valign">center</property>
+                                                                    </object>
+                                                                </child>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwComboRow" id="appearance">
+                                                                <property name="title">Appearance</property>
+                                                                <property name="model"><object class="GtkStringList"><items><item>System</item><item>Light</item><item>Dark</item></items></object></property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwComboRow" id="process_grouping">
+                                                                <property name="title">Default grouping</property>
+                                                                <property name="model"><object class="GtkStringList"><items><item>Applications</item><item>Process tree</item><item>Flat list</item></items></object></property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwComboRow" id="process_filter">
+                                                                <property name="title">Default filter</property>
+                                                                <property name="model"><object class="GtkStringList"><items><item>All processes</item><item>My processes</item><item>Active processes</item></items></object></property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwComboRow" id="performance_refresh">
+                                                                <property name="title">Performance refresh</property>
+                                                                <property name="model"><object class="GtkStringList"><items><item>High (1 s)</item><item>Normal (2 s)</item><item>Low (5 s)</item><item>Paused</item><item>Custom</item></items></object></property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwComboRow" id="performance_history">
+                                                                <property name="title">Graph history</property>
+                                                                <property name="model"><object class="GtkStringList"><items><item>60 seconds</item><item>120 seconds</item><item>300 seconds</item></items></object></property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwComboRow" id="graph_style">
+                                                                <property name="title">Graph style</property>
+                                                                <property name="model"><object class="GtkStringList"><items><item>Lines</item><item>Filled area</item></items></object></property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwSwitchRow" id="paired_graphs">
+                                                                <property name="title">Paired measurements</property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwSwitchRow" id="resource_previews">
+                                                                <property name="title">Resource preview graphs</property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwSwitchRow" id="resource_heatmaps">
+                                                                <property name="title">Resource usage shading</property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwSwitchRow" id="decimal_units">
+                                                                <property name="title">Decimal memory and storage units</property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwSwitchRow" id="network_bits">
+                                                                <property name="title">Network rates in bits per second</property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwSwitchRow" id="per_core_cpu">
+                                                                <property name="title">CPU usage relative to one logical processor</property>
+                                                                <property name="subtitle">Process percentages may exceed 100%</property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwSwitchRow" id="confirm_resume">
+                                                                <property name="title">Confirm process resume</property>
+                                                                <property name="subtitle">Termination and privileged actions always require confirmation</property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwSwitchRow" id="automatic_mount_capacity">
+                                                                <property name="title">Automatically measure local file systems</property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwSpinRow" id="process_refresh">
+                                                                <property name="title">Process refresh (seconds)</property>
+                                                                <property name="adjustment"><object class="GtkAdjustment"><property name="lower">1</property><property name="upper">60</property><property name="step-increment">1</property></object></property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwSpinRow" id="custom_refresh">
+                                                                <property name="title">Custom performance refresh (seconds)</property>
+                                                                <property name="adjustment"><object class="GtkAdjustment"><property name="lower">1</property><property name="upper">60</property><property name="step-increment">1</property></object></property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwSpinRow" id="cpu_alert_threshold">
+                                                                <property name="title">CPU alert threshold (%)</property>
+                                                                <property name="adjustment"><object class="GtkAdjustment"><property name="lower">10</property><property name="upper">100</property><property name="step-increment">1</property></object></property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwSpinRow" id="memory_alert_threshold">
+                                                                <property name="title">Full memory pressure alert threshold (%)</property>
+                                                                <property name="adjustment"><object class="GtkAdjustment"><property name="lower">1</property><property name="upper">100</property><property name="step-increment">1</property></object></property>
+                                                            </object>
+                                                        </child>
+                                                    </object>
+                                                </child>
+                                            </object>
+                                        </property>
+                                    </object>
+                                </child>
+                            </object>
+                        </child>
+                    </object>
+                </property>
+            </object>
+        </property>
+    </template>
+</interface>

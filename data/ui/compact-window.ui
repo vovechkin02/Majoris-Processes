@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+    <requires lib="gtk" version="4.14"/>
+    <requires lib="Adw" version="1.5"/>
+    <template class="ProcessesCompactWindow" parent="AdwApplicationWindow">
+        <property name="title">Processes — Compact Monitor</property>
+        <property name="default-width">320</property>
+        <property name="default-height">240</property>
+        <property name="content">
+            <object class="AdwToolbarView">
+                <child type="top">
+                    <object class="AdwHeaderBar">
+                        <child type="start">
+                            <object class="GtkButton">
+                                <property name="icon-name">go-next-symbolic</property>
+                                <property name="tooltip-text">Open Performance</property>
+                                <property name="action-name">app.performance</property>
+                                <accessibility>
+                                    <property name="label">Open Performance</property>
+                                </accessibility>
+                            </object>
+                        </child>
+                    </object>
+                </child>
+                <property name="content">
+                    <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="spacing">8</property>
+                        <property name="margin-top">16</property>
+                        <property name="margin-bottom">16</property>
+                        <property name="margin-start">16</property>
+                        <property name="margin-end">16</property>
+                        <child>
+                            <object class="GtkDropDown" id="metric_choice">
+                                <property name="model">
+                                    <object class="GtkStringList">
+                                        <items>
+                                            <item>CPU</item>
+                                            <item>Memory</item>
+                                            <item>Busiest disk</item>
+                                            <item>Busiest network interface</item>
+                                            <item>Busiest measured GPU</item>
+                                        </items>
+                                    </object>
+                                </property>
+                                <accessibility>
+                                    <property name="label">Resource</property>
+                                </accessibility>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkLabel" id="current_value">
+                                <property name="xalign">0</property>
+                                <style><class name="title-1"/></style>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkBox" id="chart_host">
+                                <property name="orientation">vertical</property>
+                                <property name="vexpand">true</property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkLabel" id="graph_description">
+                                <property name="xalign">0</property>
+                                <style><class name="dim-label"/></style>
+                            </object>
+                        </child>
+                    </object>
+                </property>
+            </object>
+        </property>
+    </template>
+</interface>

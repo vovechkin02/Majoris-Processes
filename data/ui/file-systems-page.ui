@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+    <requires lib="gtk" version="4.14"/>
+    <template class="ProcessesFileSystemsPage" parent="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">8</property>
+        <property name="margin-start">8</property>
+        <property name="margin-end">8</property>
+        <property name="margin-top">8</property>
+        <property name="margin-bottom">8</property>
+        <child>
+            <object class="GtkBox">
+                <property name="spacing">8</property>
+                <child>
+                    <object class="GtkCheckButton" id="show_hidden">
+                        <property name="label">Show hidden file systems</property>
+                        <property name="hexpand">true</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="refresh_button">
+                        <property name="label">Refresh</property>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkScrolledWindow">
+                <property name="vexpand">true</property>
+                <child>
+                    <object class="GtkColumnView" id="mount_view">
+                        <property name="reorderable">true</property>
+                        <accessibility><property name="label">Mounted file systems</property></accessibility>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkBox">
+                <property name="spacing">8</property>
+                <child><object class="GtkButton" id="measure_button"><property name="label">Measure</property></object></child>
+                <child><object class="GtkButton" id="open_button"><property name="label">Open in Files</property></object></child>
+                <child><object class="GtkButton" id="disks_button"><property name="label">Open Disks</property></object></child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkProgressBar" id="usage">
+                <property name="visible">false</property>
+                <property name="show-text">true</property>
+            </object>
+        </child>
+        <child>
+            <object class="GtkLabel" id="status">
+                <property name="wrap">true</property>
+                <property name="xalign">0</property>
+                <property name="selectable">true</property>
+            </object>
+        </child>
+    </template>
+</interface>

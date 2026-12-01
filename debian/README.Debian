@@ -1,0 +1,17 @@
+Majoris Processes — local qualification package
+
+The history collector and desktop monitoring remain opt-in. The GNOME Shell
+extension is installed but not enabled. For a user who enabled history, disable
+collection in Processes before upgrading or removing the package, or run:
+
+    systemctl --user disable --now majoris-processes-history.service
+
+After installation or upgrade, affected user managers may need:
+
+    systemctl --user daemon-reload
+
+No maintainer script deletes private application history or modifies user
+configuration. Close running Processes windows before upgrading or removing.
+
+The maintainer address and copyright record are provisional. This source package
+is for authorized local qualification; no public distribution license is declared.
