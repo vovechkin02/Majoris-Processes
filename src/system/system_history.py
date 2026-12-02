@@ -43,6 +43,9 @@ def directory_for(scope: str) -> Path:
 def private_directory(path: Path, write: bool) -> Path:
     """Validate owned private storage, including systemd's fixed DynamicUser state link."""
     if write:
+        if path != SYSTEM_DIRECTORY:
+            # App History also uses the parent as its private storage directory.
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         path.mkdir(mode=0o700, parents=True, exist_ok=True)
     if path == SYSTEM_DIRECTORY:
         path = path.resolve(strict=True)

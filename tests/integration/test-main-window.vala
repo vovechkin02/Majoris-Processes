@@ -43,15 +43,19 @@ namespace Processes.Tests {
         assert (settings.get_int ("window-width") == 800);
         assert (settings.get_int ("window-height") == 600);
 
+        // GTK may enlarge a presented window to fit its current page.
+        var unopened = new MainWindow (app, settings);
+        int width;
+        int height;
+        unopened.get_default_size (out width, out height);
+        assert (width == 800 && height == 600);
+        unopened.destroy ();
+
         app.activate ();
         var restored = (MainWindow) app.get_active_window ();
         assert (restored != null);
         assert (restored != window);
         assert (restored.get_current_page () == "details");
-        int width;
-        int height;
-        restored.get_default_size (out width, out height);
-        assert (width == 800 && height == 600);
         restored.destroy ();
     }
 

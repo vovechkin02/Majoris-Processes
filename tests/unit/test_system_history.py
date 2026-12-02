@@ -161,6 +161,9 @@ class SystemHistoryTests(unittest.TestCase):
 
     def test_private_storage_and_lock(self) -> None:
         """Reject shared or linked files, prevent simultaneous collectors and close readers."""
+        personal = self.directory / 'majoris-processes' / 'system-history'
+        with writer_lock(personal):
+            self.assertEqual(personal.parent.stat().st_mode & 0o777, 0o700)
         self.save([sample(1)], 0)
         path = self.directory / DATABASE
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
