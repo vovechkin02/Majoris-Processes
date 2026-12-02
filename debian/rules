@@ -26,3 +26,12 @@ override_dh_installsystemd:
 
 override_dh_installsystemduser:
 	dh_installsystemduser --no-enable
+	# Trixie still generates guarded enable commands with --no-enable.
+	# Keep existing links and debhelper state tracking without creating new links.
+	for script in debian/majoris-processes*.postinst.debhelper \
+		debian/.debhelper/generated/majoris-processes*/postinst.service; do \
+		if [ -f "$$script" ]; then \
+			sed -i -E '/^[[:blank:]]*deb-systemd-helper (--user )?enable /s/[^[:blank:]].*/:/' \
+				"$$script" || exit; \
+		fi; \
+	done

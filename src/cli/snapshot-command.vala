@@ -260,7 +260,7 @@ namespace Processes {
                     output = services (args[2] == "user", request);
                 } else if (args.length == 5 && args[1] == "services" &&
                     (args[2] == "system" || args[2] == "user")) {
-                    uint limit;
+                    uint limit = 0;
                     if (args[3].length > 1024 || !uint.try_parse (args[4], out limit) ||
                         limit == 0 || limit > 256) {
                         throw new IOError.INVALID_ARGUMENT ("Invalid service accounting page");

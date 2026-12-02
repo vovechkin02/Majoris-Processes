@@ -200,8 +200,8 @@ namespace Processes {
                 builder.add_boolean_value (true);
             } else {
                 double limit;
-                double recover;
-                int seconds;
+                double recover = 0;
+                int seconds = 0;
                 if (!double.try_parse (threshold.text, out limit) ||
                     !double.try_parse (recovery.text, out recover) ||
                     !int.try_parse (duration.text, out seconds) ||

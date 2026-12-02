@@ -18,7 +18,7 @@ namespace Processes {
         /** Maximum distinct units retained in a snapshot. */
         private const uint MAX_UNITS = 5000;
         /** Maximum individual resource queries per collection. */
-        private const uint MAX_ACCOUNTING = 256;
+        internal const uint MAX_ACCOUNTING = 256;
         /** Overall accounting time budget in microseconds (plus one in-flight call). */
         private const int64 ACCOUNTING_BUDGET_US = 6000000;
         /** Early graphical login window used to qualify cumulative startup observations. */
@@ -145,7 +145,7 @@ namespace Processes {
         }
 
         /** Collects runtime and installed units; partial enumeration remains explicitly marked. */
-        public ServiceSnapshot collect (ServiceSnapshot? previous, Cancellable request,
+        internal ServiceSnapshot collect (ServiceSnapshot? previous, Cancellable request,
             string? accounting_after = null, uint accounting_limit = MAX_ACCOUNTING) throws Error {
             if (accounting_limit == 0 || accounting_limit > MAX_ACCOUNTING) {
                 throw new IOError.INVALID_ARGUMENT ("Invalid service accounting budget");

@@ -102,7 +102,7 @@ snapshot_exe = executable(
     files('cli/main.vala', 'cli/snapshot-command.vala', 'cli/snapshot-output.vala') +
     [version_source],
   include_directories: native_include,
-  dependencies: core_deps + [json_dep],
+  dependencies: core_deps,
   install: true,
   install_dir: get_option('libexecdir'),
 )

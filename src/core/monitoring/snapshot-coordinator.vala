@@ -4,7 +4,7 @@ namespace Processes {
         /** Concurrent requests within this interval reuse the same completed observation. */
         private const int64 REUSE_US = 250000;
         /** Do not calculate rates across a long inactive collection interval. */
-        private const int64 BASELINE_MAX_US = 30000000;
+        internal const int64 BASELINE_MAX_US = 30000000;
         /** Only desktop consumers need compositor observations. */
         private bool observe_windows;
         /** Protects process collection, its cache and the reader's mutable catalog. */
@@ -45,7 +45,7 @@ namespace Processes {
         }
 
         /** Returns a completed process observation, treated as immutable by every consumer. */
-        public ProcessSnapshot collect_processes (Cancellable request,
+        internal ProcessSnapshot collect_processes (Cancellable request,
             int64 baseline_max_us = BASELINE_MAX_US) throws Error {
             acquire (ref process_lock, request);
             try {

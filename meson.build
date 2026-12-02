@@ -24,11 +24,11 @@ gobject_dep = dependency('gobject-2.0', version: '>=2.80')
 gio_dep = dependency('gio-2.0', version: '>=2.80')
 json_dep = dependency('json-glib-1.0', version: '>=1.6')
 dl_dep = meson.get_compiler('c').find_library('dl', required: true)
-core_deps = [glib_dep, gobject_dep, gio_dep, dl_dep]
+core_deps = [glib_dep, gobject_dep, gio_dep, dl_dep, json_dep]
 if desktop_enabled
   gtk_dep = dependency('gtk4', version: '>=4.14')
   adw_dep = dependency('libadwaita-1', version: '>=1.5')
-  app_deps = core_deps + [gtk_dep, adw_dep, json_dep]
+  app_deps = core_deps + [gtk_dep, adw_dep]
 endif
 
 config = configuration_data()
