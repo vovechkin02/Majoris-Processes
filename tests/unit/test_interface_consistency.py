@@ -34,6 +34,14 @@ class InterfaceConsistencyTests(unittest.TestCase):
                                                                       '95\n200')))), 1)
         self.assertNotIn('cycles', {row['metric'] for row in
                                     parse_perf(COUNTERS + '99;;cycles;1000000;100\n')})
+        userspace = COUNTERS.replace(';1000000;', ':u;1000000;')
+        rows = parse_perf(userspace, process_scope=True)
+        self.assertEqual(len(rows), 4)
+        self.assertTrue(all('user-space' in row['detail'] for row in rows))
+        self.assertEqual(len(derived_perf(rows)), 2)
+        self.assertEqual(parse_perf(userspace), [])
+        self.assertEqual(parse_perf(userspace.replace('instructions:u', 'instructions'),
+                                    process_scope=True), [])
 
     def test_process_target_and_revalidation(self) -> None:
         """Bind process counters to exact start ticks and discard a changed lifetime."""

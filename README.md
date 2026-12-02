@@ -4,7 +4,7 @@ Majoris Processes is the native task manager and system resource monitor being d
 
 **Version:** 0.39.0 — final reliability and release closure.
 **Target:** Debian 13 (Trixie), GNOME/GTK4/libadwaita desktop or headless Linux server.
-**Status:** The original 12 stages are implemented in source. The supplied post-Codex 0.38.0 checkout includes the personal history directory creation fix and adjusted GTK window-size test. Updated native build logs were not included; 0.39.0 requires native qualification. Server Priorities 1–7 add headless operation, workload management, advanced system observations, persistent system history, local runtime management and an interactive terminal monitor. See the [server foundation](docs/server-foundation.md), [workload management](docs/server-workloads.md), [advanced system observations](docs/server-system-observations.md), [system history](docs/server-history.md) and [runtime administration](docs/server-runtime-administration.md) and [current qualification report](docs/final-reliability-qualification.md). Native targets and live hardware and systemd operations require target-system qualification. See the current qualification report for executed test evidence; native qualification on Debian 13 remains outstanding. It is not production-qualified.
+**Status:** The desktop and headless profiles passed Debian 13.5 qualification under WSL2, including their full Meson suites and binary package payload checks. See the [final reliability qualification](docs/final-reliability-qualification.md) for results and the remaining hardware, integration, and production release checks.
 **License:** not yet specified by the repository owner; see [License](#license).
 
 ## Contents

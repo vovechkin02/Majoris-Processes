@@ -318,19 +318,27 @@ def proportional_memory(proc: Path, budget: Budget, *, uid_filter: int | None = 
             for resource, (value, observed, missing, uid) in sorted(totals.items())]
 
 
-def parse_perf(text: str, cgroup: str | None = None) -> list[dict]:
+def parse_perf(text: str, cgroup: str | None = None, *, process_scope: bool = False) -> list[dict]:
     """Decode fixed perf stat CSV events without fabricating unsupported counters."""
     rows = []
     seen = set()
     ambiguous = set()
+    domains = set()
     for line in text.splitlines():
         fields = line.split(';')
-        if len(fields) < 3 or fields[2] not in PERF_EVENTS:
+        if len(fields) < 3:
             continue
-        if fields[2] in seen:
-            ambiguous.add(fields[2])
+        label = fields[2]
+        userspace = label.endswith(':u')
+        event = label.removesuffix(':u')
+        if event not in PERF_EVENTS:
             continue
-        seen.add(fields[2])
+        if event in seen:
+            ambiguous.add(event)
+            continue
+        seen.add(event)
+        if userspace and (not process_scope or cgroup is not None):
+            continue
         # Global aggregation with fixed event names has no leading CPU or PID field.
         # Cgroup output adds the group immediately after the event name. Never
         # interpret the unscoped layout as a cgroup measurement.
@@ -355,9 +363,13 @@ def parse_perf(text: str, cgroup: str | None = None) -> list[dict]:
             continue
         if not math.isfinite(value) or value < 0 or not 0 < coverage <= 100:
             continue
-        rows.append({**metric('host', fields[2], value, 'events',
-                              f'One-second perf stat; running coverage {coverage:g}%'),
-                     'coverage_percent': coverage})
+        domains.add(userspace)
+        domain = ' user-space' if userspace else ''
+        rows.append({**metric('host', event, value, 'events',
+                              f'One-second{domain} perf stat; running coverage {coverage:g}%'),
+                     'coverage_percent': coverage, '_userspace': userspace})
+    if len(domains) > 1:
+        return []
     # Hybrid PMU or duplicated rows cannot be combined without their scope metadata.
     return [row for row in rows if row['metric'] not in ambiguous]
 
@@ -488,15 +500,18 @@ def hardware_counters(budget: Budget, *, proc: Path = Path('/proc'),
     if len(result.stderr) > 65536:
         budget.warnings.add('Hardware counter output exceeds the parsing budget; discarded')
         return []
-    rows = (parse_perf(result.stderr.decode('ascii', 'replace'), cgroup)
-            if result.returncode == 0 else [])
+    rows = (parse_perf(result.stderr.decode('ascii', 'replace'), cgroup,
+                       process_scope=pid is not None) if result.returncode == 0 else [])
     if len(rows) != len(PERF_EVENTS):
         budget.warnings.add('Some hardware counters are unavailable, denied or have ambiguous output or scope')
+    domain = 'user-space' if rows and rows[0]['_userspace'] else None
     for row in rows:
+        del row['_userspace']
         row['resource'] = resource
     rows += derived_perf(rows)
     if identity is not None:
-        evidence = hashlib.sha256(repr((resource, identity)).encode()).hexdigest()
+        scope = (resource, identity, domain) if domain else (resource, identity)
+        evidence = hashlib.sha256(repr(scope).encode()).hexdigest()
         for row in rows:
             row['target_identity'] = evidence
     return rows
