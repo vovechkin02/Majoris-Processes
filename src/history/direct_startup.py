@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 
 from device_history import StartupObservation, STARTUP_WINDOW_US
+from scope_accounting import unit_for_path
 
 OBSERVATION_WINDOW_US = 15_000_000
 MAX_CANDIDATES = 32
@@ -66,13 +67,16 @@ def collect_direct(processes: dict, boot: str, login_us: int, now_us: int,
     result = []
     candidates = 0
     for pid, process in processes.items():
-        # Exclude manager-owned application units and background users. Match the login slice.
+        # Match the login slice or an explicitly marked user-manager application scope.
         prefix = f"/user.slice/user-{uid}.slice/"
         if not process.cgroup.startswith(prefix):
             continue
         relative = process.cgroup[len(prefix):]
         scope = f"session-{session_id}.scope"
-        if relative != scope and not relative.startswith(scope + "/"):
+        session_match = relative == scope or relative.startswith(scope + "/")
+        unit = unit_for_path(process.cgroup, uid)
+        manager_scope = unit is not None and unit.endswith(".scope")
+        if not session_match and not manager_scope:
             continue
         age_us = boot_us - process.start * 1_000_000 // clock_ticks
         if not 0 <= age_us <= OBSERVATION_WINDOW_US or now_us - age_us < login_us:
@@ -102,6 +106,7 @@ def collect_direct(processes: dict, boot: str, login_us: int, now_us: int,
                                          f"{pid}:{process.start}", source,
                                          process.ticks * 1_000_000_000 // clock_ticks,
                                          process.read, process.write, age_us,
+                                         "direct-marked-app-scope" if manager_scope else
                                          "direct-marked-observation"))
     # Do not conflate two direct launches or claim that their resource totals are complete.
     counts = {}

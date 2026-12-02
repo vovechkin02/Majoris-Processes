@@ -53,6 +53,41 @@ class NativeActionTests(unittest.TestCase):
         ]
         self.native.processes_set_affinity.restype = ctypes.c_int
 
+    def test_io_priority(self) -> None:
+        """Apply a best-effort priority only to the owned disposable child."""
+        function = self.native.processes_set_io_priority
+        function.argtypes = [ctypes.c_int, ctypes.c_uint64, ctypes.c_int, ctypes.c_int]
+        function.restype = ctypes.c_int
+        self.assertEqual(function(self.pid, self.start, 1, 0), errno.EINVAL)
+        self.assertEqual(function(self.pid, self.start, 2, 8), errno.EINVAL)
+        self.assertEqual(function(self.pid, self.start + 1, 2, 4), errno.ESRCH)
+        result = function(self.pid, self.start, 2, 6)
+        if result in (errno.ENOSYS, errno.EPERM, errno.EOPNOTSUPP):
+            self.skipTest('Kernel or sandbox does not support I/O scheduling changes')
+        self.assertEqual(result, 0)
+        getter = self.native.processes_get_io_priority
+        getter.argtypes = [ctypes.c_int, ctypes.c_uint64]
+        getter.restype = ctypes.c_int
+        self.assertEqual(getter(self.pid, self.start) >> 13, 2)
+        self.assertEqual(getter(self.pid, self.start) & 7, 6)
+        self.assertEqual(getter(self.pid, self.start + 1), -1)
+        self.assertEqual(function(self.pid, self.start, 3, 0), 0)
+        self.assertEqual(getter(self.pid, self.start) >> 13, 3)
+
+    def test_non_realtime_scheduler(self) -> None:
+        """Apply batch policy to a disposable child and reject stale or real-time requests."""
+        function = self.native.processes_set_scheduler
+        function.argtypes = [ctypes.c_int, ctypes.c_uint64, ctypes.c_int]
+        function.restype = ctypes.c_int
+        self.assertEqual(function(self.pid, self.start, os.SCHED_FIFO), errno.EINVAL)
+        self.assertEqual(function(self.pid, self.start + 1, os.SCHED_BATCH), errno.ESRCH)
+        result = function(self.pid, self.start, os.SCHED_BATCH)
+        if result in (errno.EPERM, errno.EACCES, errno.EOPNOTSUPP):
+            self.skipTest('Kernel or sandbox denied batch scheduling')
+        self.assertEqual(result, 0)
+        self.assertEqual(os.sched_getscheduler(self.pid), os.SCHED_BATCH)
+        self.assertEqual(function(self.pid, self.start, os.SCHED_OTHER), 0)
+
     def test_clock_ticks(self) -> None:
         """Verify the accounting divisor against the host's POSIX clock rate."""
         self.native.processes_clock_ticks.restype = ctypes.c_long

@@ -99,6 +99,11 @@ namespace Processes.Tests {
 
     /** Exercises structured records, private region accounting and thread lifetime deltas. */
     private void test_structured () {
+        var fields = new InspectionTable (0, "Name: example\nRaw command line\n");
+        assert (fields.rows.get_n_items () == 2);
+        assert (((InspectionRecord) fields.rows.get_item (0)).cell (1) == "example");
+        assert (((InspectionRecord) fields.rows.get_item (1)).cell (1) == "Raw command line");
+        assert (!InspectionTable.supports (7));
         var maps = new InspectionTable (4, "1000-2000 rw-p 00000000 00:00 0 [heap]\n" +
             "1000-2000 rw-p 00000000 00:00 0 [heap]\nRss: 8 kB\nPss: 4 kB\n");
         assert (maps.rows.get_n_items () == 1);

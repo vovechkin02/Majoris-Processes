@@ -47,8 +47,8 @@ namespace Processes {
         private DesktopMonitor? monitor;
         /** Signal connection paired with the visible sampler lease. */
         private ulong monitor_handler;
-        /** Reader used by only one worker at a time. */
-        private ProcfsReader reader = new ProcfsReader ();
+        /** Application-owned shared process observation coordinator. */
+        private SnapshotCoordinator coordinator;
         /** Kernel operations and authorization adapter. */
         private ProcessActions actions = new ProcessActions ();
         /** Last successfully published sample. Accessed only on the GTK context. */
@@ -57,6 +57,8 @@ namespace Processes {
         private Cancellable? scan_request;
         /** Sampling timer, removed whenever the page is unmapped. */
         private uint timer_id;
+        /** Earliest automatic refresh after load-sensitive backoff; explicit requests bypass it. */
+        private int64 next_automatic_us;
         /** Generation invalidated on unmap. */
         private uint generation;
         /** Prevents concurrent process action batches. */
@@ -66,20 +68,17 @@ namespace Processes {
 
         /** Connects the template and constructs the reusable table and action group. */
         public ProcessPage (bool advanced = false, Settings? settings = null,
-            DesktopMonitor? monitor = null) {
+            DesktopMonitor? monitor = null, SnapshotCoordinator? coordinator = null) {
             Object ();
             this.monitor = monitor;
+            this.coordinator = coordinator ?? new SnapshotCoordinator (true);
             this.settings = settings ?? new Settings ("com.majoris.processes");
             this.advanced = advanced;
             table = new ProcessTable (process_view, columns_button, advanced, this.settings);
+            sort_column.model = new Gtk.StringList (ProcessViewModel.sort_names (advanced));
             if (advanced) {
                 grouping.selected = ProcessViewModel.FLAT;
                 grouping.visible = false;
-                var sort_names = (Gtk.StringList) sort_column.model;
-                foreach (var name in new string[] { "Threads", "CPU time", "Virtual memory",
-                    "Peak RSS", "Swap", "Read bytes", "Write bytes", "Parent PID", "Start time" }) {
-                    sort_names.append (name);
-                }
                 sort_column.selected = 4;
             }
             process_view.activate.connect ((position) => {
@@ -139,6 +138,15 @@ namespace Processes {
             refresh ();
         }
 
+        /** Filters to an observed cgroup subtree without interpreting PIDs as action targets. */
+        public void focus_workload (string path) {
+            pending_focus = null;
+            filter.selected = 0;
+            grouping.selected = ProcessViewModel.CGROUPS;
+            search.text = "cgroup:" + path;
+            refresh ();
+        }
+
         /** Starts sampling only while the actual Processes page is visible. */
         public override void map () {
             base.map ();
@@ -156,13 +164,16 @@ namespace Processes {
 
         /** Replaces the sampling timer without starting another active worker. */
         private void schedule_timer () {
+            next_automatic_us = 0;
             if (timer_id != 0) {
                 Source.remove (timer_id);
                 timer_id = 0;
             }
             if (get_mapped ()) {
                 timer_id = Timeout.add_seconds (settings.get_uint ("process-refresh"), () => {
-                    refresh ();
+                    if (get_monotonic_time () >= next_automatic_us) {
+                        refresh ();
+                    }
                     return Source.CONTINUE;
                 });
             }
@@ -202,14 +213,14 @@ namespace Processes {
             var request = new Cancellable ();
             scan_request = request;
             uint requested_generation = generation;
-            var previous = snapshot;
+            int64 started_us = get_monotonic_time ();
+            int64 baseline_max_us = 2 * (int64) settings.get_uint ("process-refresh") * 1000000 +
+                30000000;
             new Thread<void*> ("process-sampler", () => {
                 ProcessSnapshot? result = null;
                 string failure = "";
                 try {
-                    result = reader.scan (request);
-                    result.calculate_rates (previous);
-                    WindowClient.observe (result, request);
+                    result = coordinator.collect_processes (request, baseline_max_us);
                 } catch (Error error) {
                     failure = error.message;
                 }
@@ -217,6 +228,9 @@ namespace Processes {
                     scan_request = null;
                     if (requested_generation == generation && !request.is_cancelled () &&
                         get_mapped ()) {
+                        int64 elapsed_us = get_monotonic_time () - started_us;
+                        next_automatic_us = get_monotonic_time () +
+                            int64.min (30000000, 2 * elapsed_us);
                         if (result != null) {
                             snapshot = result;
                             rebuild ();
@@ -253,10 +267,12 @@ namespace Processes {
                 pending_focus = null;
             }
             var model = new ProcessViewModel (current, search.text, filter.selected,
-                sort_column.selected, descending.active, keys);
-            table.replace (model.build (grouping.selected), keys, current);
-            summary.label = "%u visible system processes · — unavailable · ≥ partial total".printf (
-                current.samples.size ()) + focus_status +
+                ProcessViewModel.sort_key (sort_column.selected, advanced), descending.active, keys);
+            table.replace (model.build (grouping.selected), keys, current,
+                grouping.selected == ProcessViewModel.FLAT);
+            summary.label = "%u of %u observed PIDs validated · — unavailable · ≥ partial total".printf (
+                current.samples.size (), current.candidates) +
+                (current.graphics_limited ? " · Graphics descriptor budget reached" : "") + focus_status +
                 (action_status == "" ? "" : " · " + action_status);
         }
 
@@ -271,6 +287,8 @@ namespace Processes {
             add_action (group, menu, "resume", "Resume");
             add_action (group, menu, "priority", "Change priority…");
             add_action (group, menu, "affinity", "Set CPU affinity…");
+            add_action (group, menu, "io-priority", "Set I/O priority…");
+            add_action (group, menu, "scheduler", "Set scheduling policy…");
             add_action (group, menu, "efficient", "Enable Efficiency Mode…");
             add_action (group, menu, "normal", "Disable Efficiency Mode…");
             add_action (group, menu, "activate-window", "Switch to application");
@@ -327,6 +345,12 @@ namespace Processes {
                     break;
                 case "affinity":
                     edit_scheduler (1);
+                    break;
+                case "scheduler":
+                    edit_scheduler (5);
+                    break;
+                case "io-priority":
+                    edit_scheduler (4);
                     break;
                 case "efficient":
                     edit_scheduler (2);
@@ -477,7 +501,7 @@ namespace Processes {
             }
             var identity = sample.record.identity;
             var titles = new string[] { "Change priority", "Set CPU affinity",
-                "Enable Efficiency Mode", "Disable Efficiency Mode" };
+                "Enable Efficiency Mode", "Disable Efficiency Mode", "Set I/O priority", "Set scheduling policy" };
             var message = "PID %d · %s\nApplies to observed threads, not future threads. ".printf (
                 identity.pid, sample.record.name) +
                 "Linux numeric-PID scheduling APIs cannot guarantee atomic lifetime validation. " +
@@ -485,10 +509,19 @@ namespace Processes {
             var dialog = new Adw.MessageDialog (get_root () as Gtk.Window, titles[operation],
                 message);
             var entry = new Gtk.Entry ();
+            var policies = new Gtk.DropDown.from_strings ({ "Normal", "Batch", "Idle" });
+            if (operation == 5) {
+                dialog.extra_child = policies;
+            }
             if (operation < 2) {
                 entry.text = operation == 0 ? sample.nice_value.to_string () : sample.affinity;
                 entry.placeholder_text = operation == 0 ? "Nice value (-20 to 19)" :
                     "CPU list (e.g. 0,2-4)";
+                dialog.extra_child = entry;
+            }
+            if (operation == 4) {
+                entry.placeholder_text = "default, idle, or best-effort level 0–7";
+                entry.text = "4";
                 dialog.extra_child = entry;
             }
             dialog.modal = true;
@@ -511,6 +544,23 @@ namespace Processes {
                     notify_user ("Enter a nice value from -20 to 19.");
                     return;
                 }
+                int io_class = 0;
+                if (operation == 4) {
+                    if (text == "idle") {
+                        io_class = 3;
+                    } else if (text != "default") {
+                        io_class = 2;
+                        if (!int.try_parse (text, out value) || value < 0 || value > 7) {
+                            notify_user ("Enter default, idle, or a level from 0 to 7.");
+                            return;
+                        }
+                    }
+                }
+                int[] policy_values = { 0, 3, 5 };
+                if (operation == 5 && policies.selected >= policy_values.length) {
+                    return;
+                }
+                int policy = operation == 5 ? policy_values[policies.selected] : 0;
                 action_busy = true;
                 new Thread<void*> ("thread-scheduling", () => {
                     int result;
@@ -518,6 +568,11 @@ namespace Processes {
                         result = Native.set_nice (identity.pid, identity.start_time_ticks, value);
                     } else if (operation == 1) {
                         result = Native.set_affinity (identity.pid, identity.start_time_ticks, text);
+                    } else if (operation == 5) {
+                        result = Native.set_scheduler (identity.pid, identity.start_time_ticks, policy);
+                    } else if (operation == 4) {
+                        result = Native.set_io_priority (identity.pid,
+                            identity.start_time_ticks, io_class, value);
                     } else {
                         result = Native.set_efficiency (identity.pid, identity.start_time_ticks,
                             operation == 2 ? 1 : 0);

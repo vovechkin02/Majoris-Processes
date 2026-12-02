@@ -36,6 +36,38 @@ class SourceContractTests(unittest.TestCase):
         self.assertIn("core/performance/network-metadata.vala", sources)
         self.assertIn("gtk/processes/resource-cell.vala", sources)
 
+    def test_workload_page_contract(self) -> None:
+        """Verify the shared helper, workload navigation and headless packaging wiring."""
+        page = ET.parse(ROOT / "data/ui/workload-page.ui")
+        self.assertEqual(page.find("template").attrib["class"], "ProcessesWorkloadPage")
+        for name in ("prefix", "workload", "unit_ip", "user_manager", "process_button",
+                     "refresh_button", "apply_button", "content", "status"):
+            self.assertIsNotNone(page.find(f".//object[@id='{name}']"))
+        build = (ROOT / "src/meson.build").read_text()
+        self.assertIn("gtk/workloads/workload-page.vala", build)
+        self.assertIn("workloads/workloads_main.py", build)
+        self.assertIn("usr/libexec/majoris-processes-workloads",
+                      (ROOT / "debian/majoris-processes-core.install").read_text())
+        self.assertIn("ui/workload-page.ui", (ROOT / "data/processes.gresource.xml").read_text())
+        self.assertIn("workloads", (ROOT / "src/app/application.vala").read_text())
+
+    def test_advanced_system_contract(self) -> None:
+        """Ensure the shared observation helper, template and package paths remain wired."""
+        page = ET.parse(ROOT / "data/ui/system-observation-page.ui")
+        self.assertEqual(page.find("template").attrib["class"], "ProcessesSystemObservationPage")
+        for name in ("provider", "search", "listening", "namespaces", "vendor", "table",
+                     "detail", "status", "refresh_button", "cancel_button"):
+            self.assertIsNotNone(page.find(f".//object[@id='{name}']"))
+        sources = (ROOT / "src/meson.build").read_text()
+        for name in ("accelerators", "connections", "observations", "performance", "system_main"):
+            self.assertIn(f"system/{name}.py", sources)
+        self.assertIn("gtk/system/system-observation-page.vala", sources)
+        self.assertIn("ui/system-observation-page.ui",
+                      (ROOT / "data/processes.gresource.xml").read_text())
+        self.assertIn("usr/libexec/majoris-processes-system/",
+                      (ROOT / "debian/majoris-processes-core.install").read_text())
+        self.assertIn("advanced-system", (ROOT / "src/app/application.vala").read_text())
+
     def test_navigation_matches_schema(self) -> None:
         """All stack pages must have unique stable identifiers in schema choices."""
         ui = ET.parse(ROOT / "data/ui/main-window.ui")
@@ -47,7 +79,7 @@ class SourceContractTests(unittest.TestCase):
         self.assertEqual(ids, choices)
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual(key.findtext("default"), "'processes'")
-        self.assertEqual(len(ids), 9)
+        self.assertEqual(len(ids), 11)
 
     def test_diagnostics_contract(self) -> None:
         """Check registration of diagnostic controls, command and action entry points."""

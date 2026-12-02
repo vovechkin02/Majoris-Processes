@@ -1,6 +1,7 @@
 """Exercise release validation and ISO staging with a synthetic, non-runnable package."""
 
 import json
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -9,9 +10,12 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
-from check_package import APP_ID, EXECUTABLES, REQUIRED, check_deb, check_payload, version
+from check_package import (APP_ID, CLI, EXECUTABLES, MONITOR_UNIT, PACKAGE_PATHS,
+                           REQUIRED, SNAPSHOT, SYSTEM, SOCKET_UNIT, OPT_IN_UNITS,
+                           check_activation_script, check_deb, check_payload, version)
 from stage_iso import digest, stage
-from qualify_release import require_results
+from qualify_release import require_results, verify_release_version
+from qualify_source import run_step
 
 
 class PackageContractTests(unittest.TestCase):
@@ -37,27 +41,58 @@ class PackageContractTests(unittest.TestCase):
             "usr/lib/systemd/user/majoris-processes-history.service": (
                 "majoris-processes-history.service.in", "@HISTORY_HELPER@",
                 "/usr/libexec/majoris-processes-history/history_main.py"),
+            "usr/lib/systemd/system/majoris-processes-socket-accounting.service": (
+                "majoris-processes-socket-accounting.service.in", "@ACCOUNTING_HELPER@",
+                "/usr/libexec/majoris-processes-accounting/socket_collector.py"),
+            MONITOR_UNIT: ("majoris-processes-system-monitor.service.in", "@CLI_PATH@",
+                           "/usr/bin/processes"),
+            "usr/lib/systemd/user/majoris-processes-personal-monitor.service": (
+                "majoris-processes-personal-monitor.service.in", "@CLI_PATH@", "/usr/bin/processes"),
+            "usr/lib/systemd/user/majoris-processes-exit-history.service": (
+                "majoris-processes-exit-history.service.in", "@CLI_PATH@", "/usr/bin/processes"),
+            "usr/lib/systemd/user/majoris-processes-exit-history.timer": (
+                "majoris-processes-exit-history.timer", "", ""),
             "etc/xdg/autostart/majoris-processes-monitor.desktop": (
                 "majoris-processes-monitor.desktop", "", ""),
         }
         for name, (template, placeholder, value) in templates.items():
             text = (ROOT / "data" / template).read_text()
             (self.root / name).write_text(text.replace(placeholder, value))
-        for name in ("usr/share/man/man1/majoris-processes.1",
+        (self.root / CLI).write_text(f"BACKEND = Path('/{SNAPSHOT}')\n"
+                                     f"SYSTEM_BACKEND = Path('/{SYSTEM}/system_main.py')\n")
+        for name in ("usr/share/man/man1/processes.1",
+                     "usr/share/man/man1/majoris-processes.1",
                      "usr/share/doc/majoris-processes/copyright"):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("fixture\n")
 
-    def make_deb(self) -> Path:
-        """Create a test-only Debian archive, not a compiled application package."""
-        control = self.root / "DEBIAN/control"
+    def make_deb(self, name: str = "majoris-processes", postinst: str | None = None) -> Path:
+        """Create a single split package fixture without installing it."""
+        payload = self.base / name
+        paths = list(PACKAGE_PATHS[name])
+        if name == "majoris-processes":
+            paths.append("usr/share/man/man1/majoris-processes.1")
+        if name == "majoris-processes-cli":
+            paths.append("usr/share/man/man1/processes.1")
+        for relative in paths:
+            target = payload / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(self.root / relative, target)
+        copyright_path = payload / f"usr/share/doc/{name}/copyright"
+        copyright_path.parent.mkdir(parents=True, exist_ok=True)
+        copyright_path.write_text("fixture\n")
+        control = payload / "DEBIAN/control"
         control.parent.mkdir(exist_ok=True)
-        control.write_text(f"Package: majoris-processes\nVersion: {version()}\n"
+        control.write_text(f"Package: {name}\nVersion: {version()}\n"
                            "Architecture: amd64\nMaintainer: Test <test@localhost>\n"
-                           "Description: Non-runnable test fixture\n")
-        output = self.base / "fixture.deb"
-        subprocess.run(["dpkg-deb", "--root-owner-group", "--build", str(self.root),
+                           "Depends: python3\nDescription: Non-runnable test fixture\n")
+        if postinst is not None:
+            script = control.parent / 'postinst'
+            script.write_text(postinst)
+            script.chmod(0o755)
+        output = self.base / f"{name}.deb"
+        subprocess.run(["dpkg-deb", "--root-owner-group", "--build", str(payload),
                         str(output)], check=True, capture_output=True, timeout=30)
         return output
 
@@ -65,9 +100,10 @@ class PackageContractTests(unittest.TestCase):
         """Accept the complete contract, then reject missing and setuid files."""
         check_payload(self.root)
         helper = self.root / EXECUTABLES[1]
-        helper.chmod(0o4755)
-        with self.assertRaisesRegex(ValueError, "Unsafe payload"):
-            check_payload(self.root)
+        for mode in (0o4755, 0o775, 0o757):
+            helper.chmod(mode)
+            with self.assertRaisesRegex(ValueError, "Unsafe payload"):
+                check_payload(self.root)
         helper.unlink()
         with self.assertRaises(FileNotFoundError):
             check_payload(self.root)
@@ -84,6 +120,71 @@ class PackageContractTests(unittest.TestCase):
         unit.write_text(unit.read_text().replace("NoNewPrivileges=yes", "NoNewPrivileges=no"))
         with self.assertRaisesRegex(ValueError, "restrictions"):
             check_payload(self.root)
+
+    def test_effective_unit_restrictions(self) -> None:
+        """Reject comments masquerading as restrictions and extra privileged commands."""
+        path = self.root / SOCKET_UNIT
+        original = path.read_text()
+        for changed in (original.replace("NoNewPrivileges=yes", "# NoNewPrivileges=yes"),
+                        original.replace("User=root", "User=root\nUser=nobody"),
+                        original.replace("[Service]", "[Service]\nExecStartPre=/bin/true")):
+            path.write_text(changed)
+            with self.assertRaises(ValueError):
+                check_payload(self.root)
+        path.write_text(original)
+        check_payload(self.root)
+
+    def test_opt_in_activation(self) -> None:
+        """Reject direct activation of every optional unit, including socket accounting."""
+        for unit in OPT_IN_UNITS:
+            for action in ("enable", "start", "restart", "preset", "try-restart"):
+                with self.assertRaisesRegex(ValueError, "auto-start/enable"):
+                    check_activation_script(f"deb-systemd-invoke '{action}' '{unit}';", "postinst")
+            with self.assertRaises(ValueError):
+                check_activation_script(f"systemctl start " + "\\\n" + unit, "postinst")
+            check_activation_script(f"# systemctl start {unit}\n"
+                                    f"systemctl disable {unit}\n"
+                                    f"deb-systemd-helper was-enabled {unit}", "postinst")
+        self.assertEqual(verify_release_version(), version())
+        artifact = self.make_deb('majoris-processes-accounting',
+                                 '#!/bin/sh\nsystemctl start majoris-processes-socket-accounting.service\n')
+        with self.assertRaisesRegex(ValueError, 'auto-start/enable'):
+            check_deb(artifact, 'amd64')
+
+    def test_source_gate_reports_nonpassing(self) -> None:
+        """Never report a skipped suite or unavailable executable as successful evidence."""
+        for name, code, expected in (
+            ('skipped', 'print("Ran 1 test in 0.001s\\nOK (skipped=1)")', 'FAIL'),
+            ('failed', 'raise SystemExit(1)', 'FAIL'),
+            ('passed', 'print("Ran 1 test in 0.001s\\nOK")', 'PASS'),
+        ):
+            result = run_step(self.base, name, [sys.executable, '-c', code], tests=True)
+            self.assertEqual(result['status'], expected)
+        result = run_step(self.base, 'missing', [str(self.base / 'missing-executable')])
+        self.assertEqual(result['status'], 'BLOCKED')
+
+    def test_staging_rejects_symlinks(self) -> None:
+        """Do not create files through redirected builder directories or destinations."""
+        package = self.make_deb()
+        builder = self.base / "iso"
+        builder.mkdir()
+        outside = self.base / "outside"
+        outside.mkdir()
+        config = builder / "config"
+        config.symlink_to(outside, target_is_directory=True)
+        with self.assertRaises(ValueError):
+            stage(package, builder, digest(package), "amd64")
+        self.assertFalse((outside / "packages.chroot").exists())
+        config.unlink()
+        config.mkdir()
+        target = config / "packages.chroot"
+        target.mkdir()
+        destination = target / f"majoris-processes_{version()}_amd64.deb"
+        destination.symlink_to(outside / "absent.deb")
+        with self.assertRaises(ValueError):
+            stage(package, builder, digest(package), "amd64")
+        self.assertEqual(list(target.iterdir()), [destination])
+        self.assertFalse((outside / "absent.deb").exists())
 
     def test_release_gate_refuses_skips_and_missing_registrations(self) -> None:
         """Require exact registration and actual passing results, never just exit zero."""
@@ -106,6 +207,13 @@ class PackageContractTests(unittest.TestCase):
         registry.write_text(json.dumps([{"name": name} for name in names[1:]]))
         with self.assertRaisesRegex(ValueError, "inventory mismatch"):
             require_results(build)
+        headless = [name for name in names if name not in (
+            "Command-line version and argument handling",
+            "Window navigation and preference persistence")]
+        registry.write_text(json.dumps([{"name": name} for name in headless]))
+        result.write_text("\n".join(json.dumps({"name": name, "result": "OK"})
+                                    for name in headless))
+        require_results(build, headless=True)
 
     def test_archive_and_iso_staging(self) -> None:
         """Check package metadata, pinned staging, idempotence and conflict rejection."""
@@ -120,6 +228,13 @@ class PackageContractTests(unittest.TestCase):
         result = stage(package, builder, digest(package), "amd64")
         self.assertEqual(digest(result), digest(package))
         self.assertEqual(stage(package, builder, digest(package), "amd64"), result)
+        for name in PACKAGE_PATHS:
+            if name == "majoris-processes":
+                continue
+            artifact = self.make_deb(name)
+            check_deb(artifact, "amd64")
+            staged = stage(artifact, builder, digest(artifact), "amd64")
+            self.assertEqual(digest(staged), digest(artifact))
         (result.parent / "majoris-processes_older_amd64.deb").touch()
         with self.assertRaisesRegex(ValueError, "Conflicting"):
             stage(package, builder, digest(package), "amd64")

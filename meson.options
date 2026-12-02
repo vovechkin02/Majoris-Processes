@@ -1,0 +1,2 @@
+option('desktop', type: 'boolean', value: true,
+  description: 'Build the GTK4 desktop front end and its GUI tests')

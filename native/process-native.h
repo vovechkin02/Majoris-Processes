@@ -61,6 +61,17 @@ int processes_signal(int pid, uint64_t start, int action);
 int processes_set_nice(int pid, uint64_t start, int value);
 
 /**
+ * processes_set_scheduler:
+ * @pid: process ID
+ * @start: observed process start ticks
+ * @policy: Linux normal, batch or idle policy
+ *
+ * Changes observed non-real-time threads, without privilege escalation.
+ * Returns: zero or an errno; partial application is possible.
+ */
+int processes_set_scheduler(int pid, uint64_t start, int policy);
+
+/**
  * processes_set_affinity:
  * @pid: Positive nonprotected process ID.
  * @start: Observed start ticks.
@@ -84,6 +95,30 @@ int processes_set_affinity(int pid, uint64_t start, const char *list);
  * Returns: Zero on success, or the positive errno on failure.
  */
 int processes_set_efficiency(int pid, uint64_t start, int enabled);
+
+/**
+ * processes_get_io_priority:
+ * @pid: Positive process ID.
+ * @start: Observed start ticks.
+ *
+ * Reads the leader's kernel-encoded I/O class and priority level.
+ * Returns: Nonnegative encoded priority, or -1 when unavailable or stale.
+ */
+int processes_get_io_priority(int pid, uint64_t start);
+
+/**
+ * processes_set_io_priority:
+ * @pid: Positive nonprotected process ID.
+ * @start: Observed start ticks.
+ * @priority_class: Zero (default), two (best effort), or three (idle).
+ * @level: Best-effort priority 0–7; zero for other supported classes.
+ *
+ * Applies I/O priority to observed threads without escalating privileges. Changes are
+ * non-atomic and retain the numeric thread ID lifetime limitation.
+ *
+ * Returns: Zero on success, or a positive errno on failure.
+ */
+int processes_set_io_priority(int pid, uint64_t start, int priority_class, int level);
 
 /**
  * processes_permission_error:

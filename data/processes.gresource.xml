@@ -6,6 +6,7 @@
         <file>ui/file-systems-page.ui</file>
         <file>ui/inhibitor-window.ui</file>
         <file>ui/diagnostics-window.ui</file>
+        <file>ui/health-rule-editor.ui</file>
         <file>ui/history-page.ui</file>
         <file>ui/battery-history-chart.ui</file>
         <file>ui/process-page.ui</file>
@@ -16,5 +17,7 @@
         <file>ui/startup-editor.ui</file>
         <file>ui/startup-page.ui</file>
         <file>ui/user-page.ui</file>
+        <file>ui/workload-page.ui</file>
+        <file>ui/system-observation-page.ui</file>
     </gresource>
 </gresources>

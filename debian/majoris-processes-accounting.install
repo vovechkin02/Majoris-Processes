@@ -1,0 +1,2 @@
+usr/libexec/majoris-processes-accounting/
+usr/lib/systemd/system/majoris-processes-socket-accounting.service

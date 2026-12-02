@@ -142,6 +142,30 @@
                                 </child>
                                 <child>
                                     <object class="GtkStackPage">
+                                        <property name="name">workloads</property>
+                                        <property name="title">Workloads</property>
+                                        <property name="child">
+                                            <object class="GtkBox" id="workloads_host">
+                                                <property name="orientation">vertical</property>
+                                                <property name="vexpand">true</property>
+                                            </object>
+                                        </property>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkStackPage">
+                                        <property name="name">advanced-system</property>
+                                        <property name="title">Advanced System</property>
+                                        <property name="child">
+                                            <object class="GtkBox" id="advanced_system_host">
+                                                <property name="orientation">vertical</property>
+                                                <property name="vexpand">true</property>
+                                            </object>
+                                        </property>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkStackPage">
                                         <property name="name">settings</property>
                                         <property name="title">Settings</property>
                                         <property name="child">
@@ -217,7 +241,7 @@
                                                         <child>
                                                             <object class="AdwComboRow" id="process_grouping">
                                                                 <property name="title">Default grouping</property>
-                                                                <property name="model"><object class="GtkStringList"><items><item>Applications</item><item>Process tree</item><item>Flat list</item></items></object></property>
+                                                                <property name="model"><object class="GtkStringList"><items><item>Applications</item><item>Process tree</item><item>Flat list</item><item>Control groups</item><item>Services and scopes</item></items></object></property>
                                                             </object>
                                                         </child>
                                                         <child>
@@ -252,6 +276,12 @@
                                                         <child>
                                                             <object class="AdwSwitchRow" id="resource_previews">
                                                                 <property name="title">Resource preview graphs</property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="AdwSwitchRow" id="shared_performance">
+                                                                <property name="title">Reuse personal monitor performance snapshots</property>
+                                                                <property name="subtitle">Display cached samples when available; otherwise collect live data</property>
                                                             </object>
                                                         </child>
                                                         <child>

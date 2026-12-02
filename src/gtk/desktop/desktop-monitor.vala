@@ -20,12 +20,12 @@ namespace Processes {
         public PerformanceHistory history { get; private set; default = new PerformanceHistory (); }
         /** Latest reduced observation; null when no valid sample exists. */
         public PerformanceSnapshot? latest { get; private set; }
-        /** Application owns this monitor; weak back-reference avoids a cycle. */
-        private weak Gtk.Application application;
         /** Application preferences shared with the Settings page. */
         private Settings settings;
-        /** Collection backend, used by only one worker at a time. */
-        private PerformanceReader reader = new PerformanceReader ();
+        /** Application-owned coordinator shared with mapped monitoring pages. */
+        public SnapshotCoordinator coordinator {
+            get; private set; default = new SnapshotCoordinator (true);
+        }
         /** Previous full observation for rate calculations. */
         private PerformanceSnapshot? baseline;
         /** Cancellable owned until the active worker completes. */
@@ -42,6 +42,8 @@ namespace Processes {
         private bool cpu_notice;
         /** Tracks whether a memory notification needs withdrawal. */
         private bool pressure_notice;
+        /** New personal persistent incidents, excluding legacy CPU and pressure notices. */
+        private HistoryNotifications persistent_alerts;
         /** Sustained CPU alert episode. */
         private ResourceAlert cpu_alert = new ResourceAlert ();
         /** Sustained full memory-pressure alert episode. */
@@ -49,14 +51,15 @@ namespace Processes {
 
         /** Creates a dormant monitor; no collection begins before a consumer requests it. */
         public DesktopMonitor (Gtk.Application application, Settings settings) {
-            this.application = application;
             this.settings = settings;
+            persistent_alerts = new HistoryNotifications (application);
         }
 
         /** Updates the background consumer and synchronizes collection demand. */
         public void set_background (bool enabled) {
             background = enabled;
             if (!enabled) {
+                persistent_alerts.stop ();
                 clear_alerts ();
             }
             synchronize ();
@@ -79,6 +82,7 @@ namespace Processes {
         /** Stops timers and invalidates all in-flight observations during shutdown. */
         public void stop () {
             generation++;
+            persistent_alerts.stop ();
             if (timer_id != 0) {
                 Source.remove (timer_id);
                 timer_id = 0;
@@ -143,7 +147,7 @@ namespace Processes {
             new Thread<void*> ("desktop-monitor", () => {
                 PerformanceSnapshot? result = null;
                 try {
-                    result = reader.scan (previous, active, 0, true);
+                    result = coordinator.collect_performance (active, true);
                 } catch (Error error) {
                     if (!active.is_cancelled ()) {
                         debug ("Desktop monitoring failed: %s", error.message);
@@ -181,36 +185,41 @@ namespace Processes {
         /** Sends one notification per sustained incident only with background opt-in. */
         private void evaluate_alerts (PerformanceSnapshot source) {
             if (!background || !settings.get_boolean ("resource-notifications")) {
+                persistent_alerts.stop ();
                 clear_alerts ();
                 return;
             }
+            persistent_alerts.poll ();
             double cpu_threshold = settings.get_uint ("cpu-alert-threshold");
             double memory_threshold = settings.get_uint ("memory-alert-threshold");
-            if (cpu_alert.observe (DesktopSummary.metric (source.find ("cpu"),
-                "Utilization"), cpu_threshold, double.max (0, cpu_threshold - 10))) {
+            double cpu = DesktopSummary.metric (source.find ("cpu"), "Utilization");
+            double cpu_recovery = double.max (0, cpu_threshold - 10);
+            if (cpu_alert.observe (cpu, cpu_threshold, cpu_recovery)) {
                 send_alert ("cpu-pressure", "High CPU usage",
                     "CPU usage reached %.0f%% in three consecutive observations.".printf (
                         cpu_threshold));
                 cpu_notice = true;
+            } else if (cpu_notice && cpu >= 0 && cpu <= cpu_recovery) {
+                persistent_alerts.withdraw ("cpu-pressure");
+                cpu_notice = false;
             }
-            if (pressure_alert.observe (DesktopSummary.metric (source.find ("pressure:memory"),
-                "Full average (10 s)"), memory_threshold, double.max (0, memory_threshold - 5))) {
+            double pressure = DesktopSummary.metric (source.find ("pressure:memory"),
+                "Full average (10 s)");
+            double pressure_recovery = double.max (0, memory_threshold - 5);
+            if (pressure_alert.observe (pressure, memory_threshold, pressure_recovery)) {
                 send_alert ("memory-pressure", "Severe memory pressure",
                     "Full memory stall pressure reached %.0f%% in three consecutive observations."
                         .printf (memory_threshold));
                 pressure_notice = true;
+            } else if (pressure_notice && pressure >= 0 && pressure <= pressure_recovery) {
+                persistent_alerts.withdraw ("memory-pressure");
+                pressure_notice = false;
             }
         }
 
         /** Publishes a desktop notification linked to the Performance action. */
         private void send_alert (string id, string title, string body) {
-            if (application == null) {
-                return;
-            }
-            var notification = new Notification (title);
-            notification.set_body (body);
-            notification.set_default_action ("app.performance");
-            application.send_notification (id, notification);
+            persistent_alerts.publish (id, title, body);
         }
 
         /** Clears alert state and withdraws notices when collection is disabled. */
@@ -218,11 +227,11 @@ namespace Processes {
             cpu_alert.reset ();
             pressure_alert.reset ();
             if (cpu_notice) {
-                application?.withdraw_notification ("cpu-pressure");
+                persistent_alerts.withdraw ("cpu-pressure");
                 cpu_notice = false;
             }
             if (pressure_notice) {
-                application?.withdraw_notification ("memory-pressure");
+                persistent_alerts.withdraw ("memory-pressure");
                 pressure_notice = false;
             }
         }

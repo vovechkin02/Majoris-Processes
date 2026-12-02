@@ -2,9 +2,9 @@
 
 Majoris Processes is the native task manager and system resource monitor being developed for Majoris OS.
 
-**Version:** 0.12.1 — supplemental feature-completion release candidate.
-**Target:** Debian 13 (Trixie), GNOME, GTK4/libadwaita.
-**Status:** All development stages have source implementations. This release extends hardware inventory, startup observations and interface management. See the [0.12.1 qualification report](docs/feature-completion-qualification.md) for current evidence and remaining limitations. Full Vala/GTK build, real binary package and ISO qualification remain pending.
+**Version:** 0.29.0 — production qualification candidate.
+**Target:** Debian 13 (Trixie), GNOME/GTK4/libadwaita desktop or headless Linux server.
+**Status:** The original 12 stages are implemented in source. The owner reports that Codex compiled and corrected the 0.12.1 checkout. Server Priorities 1–7 add headless operation, workload management, advanced system observations, persistent system history, local runtime management and an interactive terminal monitor. See the [server foundation](docs/server-foundation.md), [workload management](docs/server-workloads.md), [advanced system observations](docs/server-system-observations.md), [system history](docs/server-history.md) and [runtime administration](docs/server-runtime-administration.md) and [current qualification report](docs/production-qualification.md). Native targets and live hardware and systemd operations require target-system qualification. This source release candidate passed available source checks but is not production-qualified.
 **License:** not yet specified by the repository owner; see [License](#license).
 
 ## Contents
@@ -24,17 +24,17 @@ Majoris Processes is the native task manager and system resource monitor being d
 Processes provides a live process browser backed by Linux procfs and the existing
 GTK navigation, window preferences, application identity, desktop entry and icon.
 
-- Application groups, system/background categories, process tree and flat list.
+- Application groups, system/background categories, process tree, flat list, control groups, and services/scopes.
 - Search by process name, PID, UID, user, desktop application ID, Debian package,
   executable or command.
-- Current-user, active-process and selected-process filters; sortable sibling rows;
+- Current-user, active, selected, state, kernel-thread and UID filters; all displayed columns have sort choices; sortable sibling rows;
   resizable, reorderable and configurable columns; multiple selection.
 - CPU utilization normalized across the host, resident memory, storage I/O rate,
   status, nice value, affinity and executable metadata. Unknown and partial metrics
   are labeled instead of displayed as zero. CPU and memory headers show host totals; disk, network and GPU headers show the busiest observed device/interface.
 - Confirmed terminate, force-stop, suspend, resume and observed process-tree actions
   using Linux pidfds. Optional Polkit authorization is limited to those signals.
-- Observed thread-group priority, affinity and idle scheduling control, subject to
+- Observed thread-group priority, affinity, I/O priority and idle scheduling control, subject to
   kernel permissions and non-atomic partial-failure semantics. Run new tasks without a shell, open executable directories and view
   process properties.
 
@@ -55,7 +55,7 @@ scheduling, memory, I/O, security and command-line columns. Double-click a proce
 or choose Properties to inspect its threads, file descriptors, mapped regions,
 proportional/private memory, sockets, credentials, namespaces, environment and
 resource limits. Threads, descriptors, mapped regions, sockets and limits have sortable
-structured tables. Thread CPU rates require two observations of the same lifetime; the visible Threads section refreshes automatically.
+structured tables; general, resource, security and diagnostics reports use field/value tables. Thread CPU rates require two observations of the same lifetime; the visible Threads section refreshes automatically.
 Network endpoints use numeric IPv4/IPv6 addresses and decoded states. The General and
 Resources sections expose ELF architecture, local Debian package ownership and observed
 private clean/dirty memory. The limits section can open the existing confirmed soft-limit
@@ -73,9 +73,34 @@ when observed; timeouts and lost signals remain unconfirmed. Resource queries ro
 through large active lists. File-only dependency inspection shows declarations rather
 than loading units.
 
-Users lists logind users and their local, remote, graphical and terminal sessions,
+Users lists visible process owners (including service accounts without login sessions), logind users and their local, remote, graphical and terminal sessions,
 with expandable process rows, visible-process resource accounting, session properties,
 and confirmed lock, activate, terminate and sign-out requests.
+
+Workloads inspects the visible cgroup v2 hierarchy, including cumulative CPU, memory,
+I/O, task, pressure and limit-event statistics. The shared headless and desktop provider
+reports sampled rates and exact cgroup identities. Systemd-managed workloads support
+confirmed resource property changes and freeze/thaw through the selected manager;
+no raw cgroup files are written. See [workload management](docs/server-workloads.md).
+
+Advanced System provides a searchable, cancelable observation table with network
+connections and listening ports, visible network namespaces, protocol counters and
+retransmission rates, CPU-socket and NUMA activity, memory commitment, huge page pools,
+local mount inode usage, block-device relationships and RAID state. Optional read-only
+NVIDIA utility queries expose supported MIG, ECC, recovery and PCIe observations.
+The same page provides System History, System Events, Monitoring Availability,
+Boot Diagnostics, Personal Health Rules and System Diagnostics views. Select a
+retained history row and plot the exact resource, metric, lifetime and unit.
+The chart uses sample averages and observed ranges; missing buckets remain blank.
+Optional personal and system monitors retain sampled host, workload and service data
+in private SQLite storage with four retention tiers and configurable health rules.
+Committed heartbeats, observed boot changes, automatic service restart counters,
+carrier observations and opt-in classified kernel warning events supplement the
+existing health rules. Personal rules can be edited and validated in the desktop
+interface. See [health completion](docs/health-completion-qualification.md).
+Headless JSON/CSV and local Prometheus export require no graphical session or listener.
+See [system history](docs/server-history.md) for activation, configuration and limits.
+See [advanced system observations](docs/server-system-observations.md).
 
 Startup Apps discovers effective XDG autostart entries and installed current-user
 systemd services. Search, sort, inspect the configuration and command, open the
@@ -165,7 +190,8 @@ and the [cross-application contract](integration/desktop-navigation.md).
 
 The intended platform is Debian 13; the minimum library versions are defined in
 [`meson.build`](meson.build). The build requires Meson 1.3+, Ninja, a C compiler,
-Vala (Debian 13's 0.56 series), GLib/GObject/GIO 2.80+, GTK 4.14+, libadwaita 1.5+,
+Vala (Debian 13's 0.56 series), GLib/GObject/GIO 2.80+, JSON-GLib 1.6+,
+and, for the desktop profile, GTK 4.14+, libadwaita 1.5+,
 GResource/GSettings build tools and Python 3. The optional history user service
 requires the Python 3 standard-library SQLite module and systemd user manager at
 runtime. No GNOME platform upgrade is required.
@@ -173,7 +199,7 @@ runtime. No GNOME platform upgrade is required.
 On Debian 13, install the development prerequisites:
 
 ```sh
-sudo apt install build-essential meson ninja-build valac libglib2.0-dev \
+sudo apt install build-essential meson ninja-build valac libglib2.0-dev libjson-glib-dev \
   libgtk-4-dev libadwaita-1-dev python3 desktop-file-utils gtk-update-icon-cache \
   xvfb xauth dbus-daemon polkitd pkexec
 ```
@@ -194,6 +220,14 @@ the application does not inject a custom stylesheet. Native GTK styling is used 
 Majoris Theme is not installed.
 
 ## Building and installing
+
+For a server without a graphical desktop, see the [headless build and package
+instructions](docs/server-foundation.md). Configure with `-Ddesktop=false`; no
+GTK/libadwaita development or runtime dependency is selected by that profile.
+The optional system and personal monitors retain private resource history and are
+never started automatically by installation. The `processes` command can query live
+processes and performance, systemd services, login sessions and process properties
+without requiring the service.
 
 From the repository root:
 
@@ -227,6 +261,7 @@ Debian source packaging is now provided under `debian/`. Run the strict build an
 staged-install gate, then build the binary package on Debian 13:
 
 ```sh
+python3 -B tools/qualify_source.py /tmp/processes-source-evidence
 python3 -B tools/qualify_release.py build-qualification
 dpkg-buildpackage -us -uc -b
 ```
@@ -237,6 +272,24 @@ package checks, installation and target-system qualification. The
 local package. No compiled `.deb` or ISO is included in this source release.
 
 ## Quick start and usage
+
+For headless monitoring after installing the core and CLI packages:
+
+```sh
+processes list --format json
+processes top --count 5 --interval 5
+processes performance memory
+processes services --format csv
+processes connections --listening --format json
+processes namespaces
+processes protocols --search Retrans
+processes numa --search HugePages
+processes storage --search Inodes
+processes accelerators --vendor
+```
+
+See the [headless command and security contract](docs/server-foundation.md) for
+all commands, optional monitoring and the split packages.
 
 Launch **Processes** from the desktop application menu, or run `majoris-processes`.
 Select a page from the sidebar. Open **Settings** to choose the page displayed on
@@ -346,6 +399,40 @@ systemctl --user status majoris-processes-history.service
 systemctl --user disable --now majoris-processes-history.service
 ```
 
+### Interactive terminal monitor
+
+Run `processes tui` in a local terminal or SSH session. See [terminal management](docs/server-terminal-management.md) for keys, filtering, scope, confirmation and limitations. The original noninteractive `top` command is unchanged by default.
+
+### Advanced resource accounting
+
+The Advanced System page and headless CLI expose on-demand proportional memory
+by UID, completed processes from Linux v3 process accounting, and optional
+one-second host hardware performance counters. The accelerator view also reads
+NVIDIA NVLink status when vendor queries are enabled. No optional provider is
+activated merely by installing Processes.
+
+```sh
+processes proportional-memory --format json
+processes exit-accounting --format csv
+processes hardware-counters
+processes accelerators --vendor
+processes scheduler PID START_TIME_TICKS batch --yes
+```
+
+The exit view reads the existing root-owned `/var/log/account/pacct` file, when
+Linux process accounting is independently configured and readable. It includes
+short-lived completed processes, but these records are not added to sampled App
+History. Command names are truncated kernel names, not reliable app identities.
+PSS reads `smaps_rollup` on demand and reports coverage. Hardware counters require
+optional `linux-perf` and kernel access; unavailable values are not zero. Normal,
+batch and idle scheduler changes require the existing lifetime and confirmation
+guards. Real-time scheduling is intentionally not modified.
+
+Marked direct autostart observations now include matching user-manager app
+scopes. They are still limited to a recent unambiguous graphical login and the
+first 15 seconds of a process lifetime; scope-to-session attribution is inferred.
+See [advanced accounting qualification](docs/advanced-accounting-qualification.md).
+
 ### Optional socket payload provider
 
 This provider is not launched by Processes and is not enabled automatically.
@@ -357,7 +444,22 @@ for a chosen non-root UID. For an installation under `/usr`:
 sudo /usr/bin/python3 -I /usr/libexec/majoris-processes-accounting/socket_collector.py 1000
 ```
 
-Replace `1000` with the intended local UID; stop with Ctrl+C. Do not run an
+Replace `1000` with the intended local UID; stop with Ctrl+C. Alternatively, an
+administrator who has reviewed the installed provider may opt in to a single
+all-UID collector on the host:
+
+```sh
+sudo systemctl enable --now majoris-processes-socket-accounting.service
+sudo systemctl disable --now majoris-processes-socket-accounting.service
+```
+
+The service runs as root to attach BCC probes; it does not offer any remote
+listener or expose other users' counters to ordinary clients. System-wide and
+manual per-UID collectors cannot run together. Mixed-credential processes are
+excluded. All-UID collection is bounded and remains subject to missing probes,
+process exits, credentials, map pressure and kernel compatibility. Review the
+qualification report before enabling the service on production systems.
+Do not run an
 unreviewed source checkout as root. The provider requires working BCC kprobe support
 and applicable kernel policy. It captures positive return lengths from generic TCP/UDP
 socket send/receive operations, not packets, destinations, or contents. It excludes
@@ -385,11 +487,13 @@ The optional GNOME extension is not enabled automatically.
 | Path | Responsibility |
 |---|---|
 | `src/app/` | Entry point, application activation and version handling |
-| `src/core/` | GTK-independent process management, resource sampling, systemd/logind adapters, XDG autostart and bounded history |
+| `src/core/` | GTK-independent process management, shared snapshot coordination, resource sampling, systemd/logind adapters, XDG autostart and bounded history |
+| `src/cli/` | Vala JSON snapshot executable and headless command/service lifecycle |
 | `native/` | Focused Linux syscall bridge, signal helper, local address and NVML adapters |
 | `src/gtk/` | Navigation, preferences, process browser, performance dashboard, service, session, startup, history and desktop monitoring |
 | `integration/gnome-shell/` | Optional shell extension and reusable resource graph |
 | `src/diagnostics/` | Unprivileged bounded diagnostic command |
+| `src/system/` | Shared bounded advanced system and network observation providers |
 | `src/history/` | Headless Python user collector, interval reduction, SQLite storage and CLI protocol |
 | `data/` | XML UI template, resource manifest, schema, launcher and icon |
 | `tests/` | Unit and integration verification |
@@ -502,3 +606,137 @@ The supplied initial repository did not include a license. The repository owner 
 select a license and confirm copyright and maintainer metadata before publication
 or distribution. `debian/copyright` records the absence of a license; it is not a grant. The new source and icon are
 original to this implementation; no GNOME System Monitor source or assets were copied.
+
+### Scalable collection and optional shared snapshots
+
+Use `processes workloads --limit 64 --format json` or `processes service-details
+--limit 64 --format json` and pass the returned `next_after` value with `--after`
+to continue. The corresponding desktop views provide First page and Next page.
+`processes find-files QUERY --after-pid PID --limit 256 --format json` continues a
+bounded descriptor search. Native service rate accounting has its own
+`--accounting-after` and `--accounting-limit` controls.
+
+`processes performance --shared`, `processes list --shared` and `processes tui
+--shared` optionally reuse fresh, private personal-monitor snapshots. Process
+publication requires explicit `--share-processes` on the personal monitor.
+Without a compatible cache, these clients collect live data. The system service
+never publishes process inventories for other users. See the [collection guide](docs/scalable-collection-qualification.md)
+for target settings, security boundaries and remaining limits.
+
+
+### Workload and runtime management completion
+
+The Workloads page provides a sortable, virtualized resource table for the current
+cgroup page. Services link to observed control groups. Runtime queries remain opt-in.
+
+```sh
+processes tui --vendor
+processes tui --user
+processes inspect PID --start-time-ticks TICKS --section limits
+processes nice PID TICKS VALUE --yes
+processes affinity PID TICKS CPU-LIST --yes
+processes diagnostic report --format json
+processes diagnostic sample --pid PID --start-time-ticks TICKS
+processes diagnostic dump-list
+```
+
+Press `i` for details and `m` to stage an action; Enter stages and `y` confirms.
+See [management qualification](docs/management-completion-qualification.md),
+[runtime administration](docs/server-runtime-administration.md) and
+[terminal management](docs/server-terminal-management.md) for limitations and usage.
+
+
+### Accounting reliability
+
+`processes exit-accounting --retain --yes` incrementally imports readable Linux
+v3 accounting records into a private, separate exit-history database. Query it
+with `processes exit-accounting --retained --format json`. Optional recurring
+collection: `systemctl --user enable --now majoris-processes-exit-history.timer`.
+This requires an independently configured, readable kernel accounting file; it
+does not enable accounting or elevate privileges. See the [qualification report](docs/accounting-reliability-qualification.md)
+for supported rotation, retention and loss semantics. The latest metrics cache
+retains each series for up to one hour with independent timestamps and staleness
+indicators. Health checks evaluate visible device and service states before
+history pagination. App History applies its process budget to eligible UIDs.
+
+
+### Large-server collection and runtime monitoring
+
+Connections, namespaces, runtime objects, and proportional memory support bounded
+live continuation. Pass the returned `next_after` value as `--after` with the
+same filters. Live inventories can change between requests.
+
+```sh
+processes connections --all-namespaces --limit 128 --format json
+processes namespaces --limit 32 --format json
+processes containers --vendor --runtime docker --limit 32 --format json
+processes proportional-memory --pss-uid 1000 --group-by service --scan-limit 128 --format json
+processes proportional-memory --cgroup /system.slice --group-by workload --format json
+```
+
+PSS pages report partial observed totals, not complete host totals. Application
+PSS groups identify systemd application scopes, not desktop application IDs.
+Use the personal Health Rules editor or administrator history configuration to
+opt in to `collection.runtime_history`, select `runtime_adapter`, and set
+`runtime_limit` (1–8). Runtime history is separate from generic cgroup history.
+The history view can search `runtime:`. Namespace network measurements are
+explicitly nonexclusive; do not sum them across containers.
+
+The desktop Performance preference **Reuse personal monitor performance
+snapshots** is disabled by default. Enable it only when the same-user personal
+monitor is running. The desktop reads validated cached observations up to 45
+seconds old and falls back to live collection. Process management, raw rate
+baselines, and live alerts remain independent. See
+[large-server qualification](docs/large-server-qualification.md).
+
+
+### Interface and feature consistency
+
+The Workloads page displays an expandable tree of observed cgroups on the current
+page. Sort choices order siblings; absent ancestors are not synthesized as
+management targets. System History can compare up to four returned series with
+matching source units and resolutions. Exact single-series queries remain available.
+Personal Health Rules supports staged add, edit and remove operations using typed
+fields; the shared validator checks the complete configuration before confirmed
+atomic saving. Advanced JSON editing remains available.
+
+The process menu includes normal, batch and idle scheduling policy selection.
+Terminal process properties support every public read-only inspection section:
+press `i`, then `[` or `]` to change section. Tab also reaches System History,
+Availability, Completed Processes, Retained Exits, Proportional Memory and Hardware
+Counters. Select retained history scope, period and resolution at startup:
+
+```sh
+processes tui --history-scope personal --history-hours 168 --history-resolution 900
+processes hardware-counters --perf-pid PID --perf-start-ticks TICKS --format json
+processes hardware-counters --perf-cpu 0
+processes hardware-counters --perf-cgroup /system.slice/example.service
+```
+
+The optional perf provider uses a one-second fixed-event sample and never elevates
+privileges. Exact process and cgroup identities are revalidated after sampling.
+Derived IPC and cache-miss percentages require unique, fully running event pairs
+with a nonzero denominator. See [interface consistency qualification](docs/interface-consistency-qualification.md)
+for implementation coverage and remaining target-environment checks.
+
+
+### Final interface closure (0.28.0)
+
+Advanced System includes **Retained Completed Processes** (read-only, using the
+existing opt-in exit history database) and **Latest Retained Measurements**
+(with per-series age and staleness). In System History, select a row and use
+**Add selected series**. Search for other resources, add up to four distinct
+same-unit series, then use **Plot comparison**. Each series is fetched by its
+exact resource, metric, identity and unit from the selected history scope and
+resolution. **All series** returns to the searchable inventory without losing
+the staged identities. Switching scope or provider clears the selection.
+
+In the terminal, use `t` in Proportional Memory or Hardware Counters to edit a
+read-only target. Enter applies it; Ctrl+U clears the draft; Escape cancels.
+PSS accepts `uid 1000 group service cgroup /system.slice limit 128` (combine
+only the desired pairs) or `all`. Use `n`/`f` for the next/first PSS page.
+Hardware counters accept `host`, `pid PID TICKS`, `cpu INDEX`, or
+`cgroup PATH`. The same backend permissions and lifetime checks apply.
+Latest Measurements shows retained freshness; the header distinguishes actual
+snapshot age from time since a response. See the [history guide](docs/server-history.md)
+for exact workload health rules and opt-in periodic PSS history.

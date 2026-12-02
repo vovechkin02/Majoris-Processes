@@ -7,6 +7,8 @@ namespace Processes {
         public bool has_window { get; set; }
         /** True when at least one matched window was reported unresponsive. */
         public bool window_unresponsive { get; set; }
+        /** True if the kernel stat flags identify a kernel thread (PF_KTHREAD). */
+        public bool kernel_thread { get; set; }
         /** Kernel state character. */
         public string state { get; set; default = "?"; }
         /** Display name of the real user, or the numeric UID. */

@@ -5,6 +5,8 @@ namespace Processes {
         private unowned Gtk.ColumnView view;
         /** Currently displayed flattened tree, retained while its selection is active. */
         private Gtk.TreeListModel? tree;
+        /** Stable root store shared by flat and grouped inventories. */
+        private ListStore? retained_roots;
         /** GTK selection for the current tree. */
         private Gtk.MultiSelection? selection;
         /** Known expandable rows and their previous expansion state. */
@@ -202,7 +204,7 @@ namespace Processes {
 
         /** Replaces the displayed model while restoring expansion and selected lifetimes. */
         public void replace (ListStore roots, HashTable<string, bool> keys,
-                             ProcessSnapshot snapshot) {
+                             ProcessSnapshot snapshot, bool flat = false) {
             memory_total = snapshot.memory_total;
             logical_cpus = snapshot.logical_cpus;
             disk_peak = payload_peak = scope_peak = energy_peak = 0;
@@ -215,12 +217,22 @@ namespace Processes {
                 }
             });
             remember_expansion ();
-            tree = new Gtk.TreeListModel (roots, false, false, (item) => {
-                var row = (ProcessRow) item;
-                return row.children.get_n_items () > 0 ? row.children : null;
-            });
-            selection = new Gtk.MultiSelection (tree);
-            view.model = selection;
+            if (retained_roots != null && selection != null) {
+                if (flat) {
+                    ProcessViewModel.reconcile_flat (retained_roots, roots);
+                } else {
+                    ProcessViewModel.reconcile_tree (retained_roots, roots);
+                }
+                selection.unselect_all ();
+            } else {
+                retained_roots = roots;
+                tree = new Gtk.TreeListModel (roots, false, false, (item) => {
+                    var row = (ProcessRow) item;
+                    return row.children.get_n_items () > 0 ? row.children : null;
+                });
+                selection = new Gtk.MultiSelection (tree);
+                view.model = selection;
+            }
             // Expanding a row inserts its children immediately after that row.
             for (uint index = 0; index < tree.get_n_items (); index++) {
                 var tree_row = tree.get_row (index);
@@ -326,50 +338,33 @@ namespace Processes {
                 var item = (Gtk.ListItem) factory_item;
                 var tree_row = (Gtk.TreeListRow) item.item;
                 var row = (ProcessRow) tree_row.get_item ();
-                if (index == 0) {
-                    var expander = (Gtk.TreeExpander) item.child;
-                    expander.list_row = tree_row;
-                    var box = (Gtk.Box) expander.child;
-                    var image = (Gtk.Image) box.get_first_child ();
-                    var label = (Gtk.Label) box.get_last_child ();
-                    if (row.icon != null) {
-                        image.set_from_gicon (row.icon);
-                    } else {
-                        image.set_from_icon_name (row.sample != null ? "application-x-executable" :
-                            "folder-symbolic");
-                    }
-                    label.label = row.application_group ? "%s (%u)".printf (row.name,
-                        row.children.get_n_items ()) : row.name;
-                    label.tooltip_text = row.sample != null ? row.sample.command : row.name;
-                } else {
-                    var table = owner.get () as ProcessTable;
-                    if (table == null) {
-                        return;
-                    }
-                    if (item.child is ResourceCell) {
-                        var cell = (ResourceCell) item.child;
-                        string scale = index == 2 ? "Share of host CPU" :
-                            index == 3 ? "Share of host memory (RSS; may overlap)" :
-                            index == 6 ? "Busiest observed graphics engine" :
-                            "Relative to peak observed process or comparable unit in this sample";
-                        cell.update_value (table.cell_text (row, index),
-                            table.resource_fraction (row, index),
-                            table.settings.get_boolean ("resource-heatmaps"), scale);
-                        return;
-                    }
-                    var label = (Gtk.Label) item.child;
-                    label.label = table.cell_text (row, index);
-                    if (index == 6 || index == 15) {
-                        label.tooltip_text = label.label + " · Busiest visible client engine";
-                    } else if (index == 13 || index == 14) {
-                        label.tooltip_text = label.label + " · Known resident buffers; shared buffers may overlap";
-                    } else {
-                        label.tooltip_text = label.label;
-                    }
+                var table = owner.get () as ProcessTable;
+                if (table == null) {
+                    return;
                 }
+                table.render_item (item, tree_row, row, index);
+                WeakRef bound_item = WeakRef (item);
+                ulong handler = row.refreshed.connect (() => {
+                    var active_item = bound_item.get () as Gtk.ListItem;
+                    var active_table = owner.get () as ProcessTable;
+                    if (active_item != null && active_table != null) {
+                        var active_row = active_item.item as Gtk.TreeListRow;
+                        if (active_row != null) {
+                            active_table.render_item (active_item, active_row,
+                                (ProcessRow) active_row.get_item (), index);
+                        }
+                    }
+                });
+                item.set_data<ulong> ("process-refresh-handler", handler);
             });
             factory.unbind.connect ((factory_item) => {
                 var item = (Gtk.ListItem) factory_item;
+                var tree_row = item.item as Gtk.TreeListRow;
+                ulong handler = item.get_data<ulong> ("process-refresh-handler");
+                if (tree_row != null && handler != 0) {
+                    SignalHandler.disconnect (tree_row.get_item (), handler);
+                }
+                item.set_data<ulong> ("process-refresh-handler", 0);
                 if (index == 0) {
                     ((Gtk.TreeExpander) item.child).list_row = null;
                 }
@@ -378,6 +373,48 @@ namespace Processes {
             column.resizable = true;
             column.expand = index == 0;
             return column;
+        }
+
+        /** Renders only bound widgets when a stable process row receives a new sample. */
+        private void render_item (Gtk.ListItem item, Gtk.TreeListRow tree_row,
+            ProcessRow row, uint index) {
+            if (index == 0) {
+                var expander = (Gtk.TreeExpander) item.child;
+                expander.list_row = tree_row;
+                var box = (Gtk.Box) expander.child;
+                var image = (Gtk.Image) box.get_first_child ();
+                var label = (Gtk.Label) box.get_last_child ();
+                if (row.icon != null) {
+                    image.set_from_gicon (row.icon);
+                } else {
+                    image.set_from_icon_name (row.sample != null ? "application-x-executable" :
+                        "folder-symbolic");
+                }
+                label.label = row.application_group ? "%s (%u)".printf (row.name,
+                    row.children.get_n_items ()) : row.name;
+                label.tooltip_text = row.sample != null ? row.sample.command : row.name;
+            } else {
+                if (item.child is ResourceCell) {
+                    var cell = (ResourceCell) item.child;
+                    string scale = index == 2 ? "Share of host CPU" :
+                        index == 3 ? "Share of host memory (RSS; may overlap)" :
+                        index == 6 ? "Busiest observed graphics engine" :
+                        "Relative to peak observed process or comparable unit in this sample";
+                    cell.update_value (cell_text (row, index),
+                        resource_fraction (row, index),
+                        settings.get_boolean ("resource-heatmaps"), scale);
+                    return;
+                }
+                var label = (Gtk.Label) item.child;
+                label.label = cell_text (row, index);
+                if (index == 6 || index == 15) {
+                    label.tooltip_text = label.label + " · Busiest visible client engine";
+                } else if (index == 13 || index == 14) {
+                    label.tooltip_text = label.label + " · Known resident buffers; shared buffers may overlap";
+                } else {
+                    label.tooltip_text = label.label;
+                }
+            }
         }
 
         /** Computes a meaningful normalized fraction; unknown denominators stay unavailable. */

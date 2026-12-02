@@ -65,8 +65,8 @@ namespace Processes {
         private ulong preference_handler;
         /** Drawing area is owned by the widget hierarchy. */
         private PerformanceChart chart;
-        /** Reader is confined to one active worker at a time. */
-        private PerformanceReader reader = new PerformanceReader ();
+        /** Shared coordinator serializes performance collection. */
+        private SnapshotCoordinator coordinator;
         /** Numeric history belongs exclusively to the GTK context. */
         private PerformanceHistory history = new PerformanceHistory ();
         /** Last published observation, retained while changing chart selection. */
@@ -87,8 +87,9 @@ namespace Processes {
         private bool updating;
 
         /** Initializes the XML dashboard and its themed graph. */
-        public PerformancePage (Settings? settings = null) {
+        public PerformancePage (Settings? settings = null, SnapshotCoordinator? coordinator = null) {
             Object ();
+            this.coordinator = coordinator ?? new SnapshotCoordinator ();
             this.settings = settings ?? new Settings ("com.majoris.processes");
             chart = new PerformanceChart ();
             chart_host.append (chart);
@@ -116,7 +117,8 @@ namespace Processes {
 
         /** Applies live preference changes without replacing the active collection worker. */
         private void preference_changed (string key) {
-            if (key == "custom-refresh" && refresh_choice.selected == 4) {
+            if (key == "shared-performance" ||
+                (key == "custom-refresh" && refresh_choice.selected == 4)) {
                 restart_sampling ();
             } else if (key == "graph-style" || key == "paired-graphs" ||
                 key == "decimal-units" || key == "network-bits" || key == "resource-previews") {
@@ -202,12 +204,18 @@ namespace Processes {
             var request = new Cancellable ();
             active_request = request;
             uint requested_generation = generation;
-            var previous = baseline;
+            bool reuse = settings.get_boolean ("shared-performance");
+            int64 minimum_time = baseline == null ? 0 : baseline.time_us;
             new Thread<void*> ("performance-sampler", () => {
                 PerformanceSnapshot? result = null;
                 string failure = "";
                 try {
-                    result = reader.scan (previous, request);
+                    if (reuse) {
+                        result = SharedPerformance.read (request);
+                    }
+                    if (result == null || result.time_us < minimum_time) {
+                        result = coordinator.collect_performance (request);
+                    }
                 } catch (Error error) {
                     failure = error.message;
                 }
@@ -216,12 +224,21 @@ namespace Processes {
                     if (requested_generation == generation && !request.is_cancelled () &&
                         get_mapped ()) {
                         if (result != null) {
-                            history.append (result, baseline == null);
+                            if (baseline == null || result.time_us > baseline.time_us) {
+                                history.append (result, baseline == null ||
+                                    baseline.shared != result.shared);
+                            } else if (result.time_us < baseline.time_us) {
+                                // Do not replace a newer live observation with an older cache.
+                                return Source.REMOVE;
+                            }
                             baseline = result;
                             snapshot = result;
                             update_preview_pages (result);
                             update_resources (result);
-                            status.label = "Live · Unavailable means unsupported, unreadable, " +
+                            status.label = result.shared ?
+                                "Personal monitor · %.1f seconds old".printf (
+                                    (get_monotonic_time () - result.time_us) / 1000000.0) :
+                                "Live · Unavailable means unsupported, unreadable, " +
                                 "reset or awaiting a second sample.";
                         } else {
                             baseline = null;

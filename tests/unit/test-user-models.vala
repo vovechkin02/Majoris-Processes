@@ -79,6 +79,10 @@ namespace Processes.Tests {
             scan.samples.insert (43, second);
             scan.samples.insert (44, other);
             snapshot.account (scan);
+            var service_account = snapshot.users.lookup (1001);
+            assert (service_account != null && service_account.accounted);
+            assert (service_account.processes.length == 1);
+            assert (!service_account.allows ("terminate-user"));
             assert (user.accounted && session.accounted && !missing.accounted);
             assert (user.processes.length == 2 && session.processes.length == 1);
             assert (user.cpu == 5 && user.cpu_count == 1 && user.memory_count == 2);

@@ -16,7 +16,7 @@
                 <child>
                     <object class="GtkSearchEntry" id="search">
                         <property name="hexpand">true</property>
-                        <property name="placeholder-text">Search processes</property>
+                        <property name="placeholder-text">Search processes or uid:1000</property>
                     </object>
                 </child>
                 <child>
@@ -49,7 +49,7 @@
                         <property name="tooltip-text">Process grouping</property>
                         <property name="model">
                             <object class="GtkStringList">
-                                <items><item>Applications</item><item>Process tree</item><item>Flat list</item></items>
+                                <items><item>Applications</item><item>Process tree</item><item>Flat list</item><item>Control groups</item><item>Services and scopes</item></items>
                             </object>
                         </property>
                     </object>
@@ -59,7 +59,7 @@
                         <property name="tooltip-text">Process filter</property>
                         <property name="model">
                             <object class="GtkStringList">
-                                <items><item>All processes</item><item>My processes</item><item>Active processes</item><item>Selected processes</item></items>
+                                <items><item>All processes</item><item>My processes</item><item>Active processes</item><item>Selected processes</item><item>Running</item><item>Sleeping</item><item>I/O wait</item><item>Stopped</item><item>Zombies</item><item>Kernel threads</item><item>User-space processes</item></items>
                             </object>
                         </property>
                     </object>

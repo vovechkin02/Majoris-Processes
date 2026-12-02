@@ -145,8 +145,11 @@ namespace Processes {
         }
 
         /** Collects runtime and installed units; partial enumeration remains explicitly marked. */
-        public ServiceSnapshot collect (ServiceSnapshot? previous, Cancellable request)
-            throws Error {
+        public ServiceSnapshot collect (ServiceSnapshot? previous, Cancellable request,
+            string? accounting_after = null, uint accounting_limit = MAX_ACCOUNTING) throws Error {
+            if (accounting_limit == 0 || accounting_limit > MAX_ACCOUNTING) {
+                throw new IOError.INVALID_ARGUMENT ("Invalid service accounting budget");
+            }
             var snapshot = new ServiceSnapshot ();
             var loaded = read_manager ("ListUnits", null, "(a(ssssssouso))", request)
                 .get_child_value (0);
@@ -190,10 +193,13 @@ namespace Processes {
                 });
                 start_index = next_accounting_index (active, previous.accounting_cursor);
             }
+            if (accounting_after != null) {
+                start_index = next_accounting_index (active, accounting_after);
+            }
             uint failures = 0;
             for (uint index = 0; index < count; index++) {
                 request.set_error_if_cancelled ();
-                if (index >= MAX_ACCOUNTING || get_monotonic_time () >= deadline) {
+                if (index >= accounting_limit || get_monotonic_time () >= deadline) {
                     snapshot.add_warning ("Resource accounting rotates through part of the active list");
                     break;
                 }
@@ -205,6 +211,7 @@ namespace Processes {
                             "MemoryCurrent", "ControlGroup" }, request, deadline);
                     apply_accounting (record, counters);
                     var group = value (counters, "ControlGroup", "s");
+                    record.control_group = group == null ? "" : group.get_string ();
                     if (record.main_pid > 0 && record.main_pid <= (uint) int.MAX &&
                         record.start_us > 0 && group != null) {
                         record.identity = read_identity ((int) record.main_pid, group.get_string ());

@@ -64,7 +64,8 @@ namespace Processes {
             var page = options.lookup_value ("page", new VariantType ("s"));
             if (page != null) {
                 string[] pages = { "processes", "performance", "app-history", "startup-apps",
-                    "users", "details", "services", "file-systems", "settings" };
+                    "users", "details", "services", "file-systems", "workloads",
+                    "advanced-system", "settings" };
                 if (!(page.get_string () in pages)) {
                     return "Unknown navigation page.";
                 }

@@ -159,6 +159,19 @@ namespace Processes {
                 append_field (output, status, field);
             }
             output.append_printf ("Start ticks: %s\n", identity.start_time_ticks.to_string ());
+            if (root == "/proc") {
+                int priority = Native.get_io_priority (identity.pid, identity.start_time_ticks);
+                if (priority >= 0) {
+                    string[] classes = { "Default", "Real-time", "Best effort", "Idle" };
+                    int class_index = (priority >> 13) & 7;
+                    string class_name = class_index < classes.length ? classes[class_index] :
+                        "Other";
+                    output.append_printf ("Main-thread I/O priority: %s (level %d)\n",
+                        class_name, priority & 7);
+                } else {
+                    output.append ("Main-thread I/O priority: —\n");
+                }
+            }
             long ticks_per_second = Native.clock_ticks ();
             if (ticks_per_second > 0) {
                 double start_seconds = (double) identity.start_time_ticks / ticks_per_second;

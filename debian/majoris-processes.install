@@ -1,0 +1,9 @@
+etc/xdg/autostart/majoris-processes-monitor.desktop
+usr/bin/majoris-processes
+usr/lib/systemd/user/majoris-processes-history.service
+usr/share/applications/com.majoris.processes.desktop
+usr/share/dbus-1/services/com.majoris.processes.service
+usr/share/glib-2.0/schemas/com.majoris.processes.gschema.xml
+usr/share/gnome-shell/extensions/processes-monitor@majoris.com/
+usr/share/icons/hicolor/scalable/apps/com.majoris.processes.svg
+usr/share/man/man1/majoris-processes.1

@@ -1,6 +1,8 @@
 """Bounded, unprivileged Linux diagnostic commands for the desktop client."""
 
 import argparse
+import heapq
+import json
 import os
 from pathlib import Path
 import resource
@@ -71,10 +73,12 @@ def numeric_entries(path: Path, limit: int):
                 yield Path(entry.path)
 
 
-def search_files(query: str) -> str:
-    """Find visible descriptors by exact file identity or literal target substring."""
+def search_page(query: str, after_pid: int = 0, limit: int = MAX_PROCESSES) -> dict:
+    """Search the next bounded PID page; report partial descriptor coverage explicitly."""
     if not query or len(query) > 4096:
         raise ValueError("Enter a file path or descriptor target fragment")
+    if not 0 <= after_pid <= 2**31 - 1 or not 1 <= limit <= MAX_PROCESSES:
+        raise ValueError("Invalid file search page")
     target = None
     if query.startswith("/"):
         try:
@@ -82,19 +86,41 @@ def search_files(query: str) -> str:
             target = (info.st_dev, info.st_ino)
         except OSError:
             pass
-    results = ["PID / start ticks / descriptor / target"]
+    deadline = time.monotonic() + 10
+    discovery_limited = False
+
+    def candidates():
+        """Enumerate visible PIDs without retaining more than the next page."""
+        nonlocal discovery_limited
+        with os.scandir(PROC) as entries:
+            for index, entry in enumerate(entries):
+                check_cancel()
+                if index >= 131072 or time.monotonic() >= deadline:
+                    discovery_limited = True
+                    break
+                if entry.name.isascii() and entry.name.isdecimal():
+                    pid = int(entry.name)
+                    if pid > after_pid:
+                        yield pid
+
+    pids = heapq.nsmallest(limit + 1, candidates())
+    rows = []
     denied = 0
     scanned = 0
-    deadline = time.monotonic() + 10
-    for process in numeric_entries(PROC, MAX_PROCESSES):
-        if time.monotonic() >= deadline or len(results) > MAX_RESULTS:
+    partial_descriptors = 0
+    last = after_pid
+    for pid in pids[:limit]:
+        if time.monotonic() >= deadline or len(rows) >= MAX_RESULTS:
             break
+        process = PROC / str(pid)
         scanned += 1
         matches = []
         try:
             ticks = start_ticks(process)
-            for fd in numeric_entries(process / "fd", MAX_DESCRIPTORS):
-                if time.monotonic() >= deadline or len(matches) + len(results) > MAX_RESULTS:
+            for index, fd in enumerate(numeric_entries(process / "fd", MAX_DESCRIPTORS + 1)):
+                if (index >= MAX_DESCRIPTORS or time.monotonic() >= deadline or
+                        len(matches) + len(rows) >= MAX_RESULTS):
+                    partial_descriptors += 1
                     break
                 try:
                     link = os.readlink(fd)
@@ -104,16 +130,41 @@ def search_files(query: str) -> str:
                     else:
                         match = query in link
                     if match:
-                        matches.append(f"{process.name} / {ticks} / {fd.name} / {link!r}")
+                        matches.append({'pid': pid, 'start_time_ticks': str(ticks),
+                                        'descriptor': int(fd.name), 'target': link})
                 except OSError:
                     continue
             if start_ticks(process) == ticks:
-                results.extend(matches)
+                rows.extend(matches)
+            else:
+                denied += 1
         except (OSError, ValueError, IndexError):
             denied += 1
-    results.append(f"Scanned {scanned} processes; {denied} inaccessible or exited.")
-    results.append("Visible descriptors only; time, process, descriptor and result caps apply.")
-    return "\n".join(results)
+        last = pid
+    # The next page is a live observation, not a frozen process inventory.
+    continuation = last if scanned and scanned < len(pids) else None
+    warning = (f'Scanned {scanned} processes; {denied} inaccessible or exited. '
+               f'{partial_descriptors} processes had incomplete descriptor coverage. '
+               'Visible descriptors only; time, process, descriptor and result caps apply.')
+    if discovery_limited:
+        warning += ' PID discovery was truncated; continuation may omit candidates.'
+    return {'schema_version': 1, 'kind': 'find-files', 'rows': rows,
+            'observed_realtime_us': time.time_ns() // 1000,
+            'monotonic_us': time.monotonic_ns() // 1000, 'warning': warning,
+            'next_after': continuation}
+
+
+def search_files(query: str) -> str:
+    """Preserve the desktop text report while exposing the next PID page when available."""
+    page = search_page(query)
+    results = ['PID / start ticks / descriptor / target']
+    for row in page['rows']:
+        results.append(f"{row['pid']} / {row['start_time_ticks']} / "
+                       f"{row['descriptor']} / {row['target']!r}")
+    results.append(page['warning'])
+    if page['next_after'] is not None:
+        results.append(f"Continue with processes find-files QUERY --after-pid {page['next_after']}")
+    return '\n'.join(results)
 
 
 def sample_process(pid: int, ticks: int) -> str:
@@ -213,7 +264,7 @@ def timeout_handler(signum: int, frame: object) -> None:
 def main() -> int:
     """Dispatch validated, fixed operations; report failures without stack traces."""
     parser = argparse.ArgumentParser()
-    parser.add_argument("operation", choices=("search", "sample", "report", "crashes",
+    parser.add_argument("operation", choices=("search", "search-page", "sample", "report", "crashes",
                                               "core", "limit", "stacks", "wait", "crash-info",
                                               "crash-dump", "dump-list", "dump-export",
                                               "dump-delete"))
@@ -221,15 +272,21 @@ def main() -> int:
     parser.add_argument("ticks", type=int)
     parser.add_argument("argument", nargs="?", default="")
     parser.add_argument("destination", nargs="?", default="")
+    parser.add_argument("--after-pid", type=int, default=0)
+    parser.add_argument("--limit", type=int, default=MAX_PROCESSES)
+    parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, request_cancel)
     signal.signal(signal.SIGINT, request_cancel)
-    if args.operation in ("search", "sample", "report", "wait"):
+    if args.operation in ("search", "search-page", "sample", "report", "wait"):
         signal.signal(signal.SIGALRM, timeout_handler)
         signal.alarm(20)
     try:
         if args.operation == "search":
             result = search_files(args.argument)
+        elif args.operation == "search-page":
+            result = json.dumps(search_page(args.argument, args.after_pid, args.limit),
+                                ensure_ascii=True, allow_nan=False)
         elif args.operation == "sample":
             result = sample_process(args.pid, args.ticks)
         elif args.operation == "report":
@@ -256,6 +313,11 @@ def main() -> int:
         else:
             result = delete_dump(args.argument)
         check_cancel()
+        if args.json and args.operation != "search-page":
+            result = json.dumps({'schema_version': 1, 'kind': 'diagnostic',
+                                 'observed_realtime_us': time.time_ns() // 1000,
+                                 'monotonic_us': time.monotonic_ns() // 1000,
+                                 'warning': '', 'rows': [{'report': result}]}, ensure_ascii=True)
         print(result)
         return 0
     except (OSError, ValueError, IndexError, RuntimeError, subprocess.SubprocessError) as error:

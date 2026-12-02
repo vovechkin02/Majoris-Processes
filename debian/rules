@@ -1,17 +1,28 @@
 #!/usr/bin/make -f
 
+ifneq (,$(filter pkg.majoris-processes.headless,$(DEB_BUILD_PROFILES)))
+  DESKTOP := false
+  QUALIFY_PROFILE := --headless
+else
+  DESKTOP := true
+  QUALIFY_PROFILE :=
+endif
+
 %:
 	dh $@ --buildsystem=meson --builddirectory=build-debian
 
 override_dh_auto_configure:
-	dh_auto_configure --builddirectory=build-debian -- --prefix=/usr --libexecdir=libexec --sysconfdir=/etc
+	dh_auto_configure --builddirectory=build-debian -- --prefix=/usr --libexecdir=libexec --sysconfdir=/etc -Ddesktop=$(DESKTOP)
 
 override_dh_auto_test:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
 	dh_auto_test --builddirectory=build-debian -- --print-errorlogs
-	python3 -B tools/qualify_release.py build-debian --check-test-log
+	python3 -B tools/qualify_release.py build-debian --check-test-log $(QUALIFY_PROFILE)
 endif
 
-# The history collector must never be enabled globally by package installation.
+# Neither system nor user monitoring may be activated by package installation.
+override_dh_installsystemd:
+	dh_installsystemd --no-enable --no-start
+
 override_dh_installsystemduser:
 	dh_installsystemduser --no-enable

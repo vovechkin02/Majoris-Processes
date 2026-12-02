@@ -33,7 +33,7 @@ namespace Processes {
 
         /** Determines which sections have structured record semantics. */
         public static bool supports (uint section) {
-            return section >= 2 && section <= 5 || section == 8;
+            return section <= 6 || section == 8 || section == 9;
         }
 
         /** Decodes the chosen report, retaining notices and unknown fields. */
@@ -58,10 +58,30 @@ namespace Processes {
                     headings = { "Protocol", "Local endpoint", "Remote endpoint", "State", "Inode" };
                     parse_tabs (text, 5);
                     break;
-                default:
+                case 8:
                     headings = { "Limit", "Soft", "Hard", "Units" };
                     parse_limits (text);
                     break;
+                default:
+                    headings = { "Field", "Value" };
+                    parse_fields (text);
+                    break;
+            }
+        }
+
+        /** Preserves every nonempty report line, including free-form command and kernel text. */
+        private void parse_fields (string text) {
+            foreach (var line in text.split ("\n")) {
+                if (line == "") {
+                    continue;
+                }
+                int separator = line.index_of (": ");
+                if (separator > 0) {
+                    rows.append (new InspectionRecord (new string[] {
+                        line.substring (0, separator), line.substring (separator + 2) }));
+                } else {
+                    rows.append (new InspectionRecord (new string[] { "Text", line }));
+                }
             }
         }
 

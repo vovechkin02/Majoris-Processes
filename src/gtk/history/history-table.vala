@@ -17,9 +17,14 @@ namespace Processes {
             for (uint index = 0; index < names.length; index++) {
                 view.append_column (create_column (names[index], index));
             }
-            layout = new ColumnLayout (view, settings, "history-columns");
+            layout = new ColumnLayout (view, this.settings, "history-columns");
             selection = new Gtk.NoSelection (new ListStore (typeof (HistoryRecord)));
             view.model = selection;
+        }
+
+        /** Connects the shared visibility selector to the persistent layout. */
+        public void configure_columns (Gtk.MenuButton button) {
+            layout.configure_menu (button);
         }
 
         /** Persists column changes when the owning page becomes hidden. */

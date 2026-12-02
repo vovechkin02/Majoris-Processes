@@ -3,17 +3,19 @@ Section: utils
 Priority: optional
 Maintainer: Majoris project <maintainer@localhost>
 Build-Depends: debhelper-compat (= 13),
+               binutils,
                meson (>= 1.3),
                ninja-build,
                valac (>= 0.56),
                libglib2.0-dev (>= 2.80),
-               libgtk-4-dev (>= 4.14),
-               libadwaita-1-dev (>= 1.5),
+               libjson-glib-dev (>= 1.6),
+               libgtk-4-dev (>= 4.14) <!pkg.majoris-processes.headless>,
+               libadwaita-1-dev (>= 1.5) <!pkg.majoris-processes.headless>,
                python3,
-               desktop-file-utils,
-               gtk-update-icon-cache,
-               xvfb,
-               xauth,
+               desktop-file-utils <!pkg.majoris-processes.headless>,
+               gtk-update-icon-cache <!pkg.majoris-processes.headless>,
+               xvfb <!pkg.majoris-processes.headless>,
+               xauth <!pkg.majoris-processes.headless>,
                dbus-daemon,
                nodejs
 Standards-Version: 4.7.2
@@ -21,13 +23,50 @@ Rules-Requires-Root: no
 
 Package: majoris-processes
 Architecture: linux-any
-Depends: ${shlibs:Depends}, ${misc:Depends}, python3, dpkg, systemd
+Build-Profiles: <!pkg.majoris-processes.headless>
+Depends: ${shlibs:Depends}, ${misc:Depends}, majoris-processes-core (= ${binary:Version}), python3, systemd
 Recommends: polkitd, pkexec
-Suggests: gnome-shell (>= 48), gdb, systemd-coredump, python3-bpfcc
-Description: Task manager and resource monitor for Majoris OS
+Suggests: gnome-shell (>= 48), majoris-processes-cli, majoris-processes-accounting, gdb, systemd-coredump
+Description: Graphical task manager and resource monitor for Majoris OS
  Processes provides application and process management, real-time system
  performance, service and session management, startup configuration, optional
  application history, file system usage, and process diagnostics.
- .
- Hardware-specific telemetry, the optional desktop extension, and privileged
- operations depend on the installed platform and user authorization.
+
+Package: majoris-processes-core
+Architecture: linux-any
+Depends: ${shlibs:Depends}, ${misc:Depends}, python3, dpkg
+Suggests: systemd, gdb, systemd-coredump, nvidia-smi
+Description: GTK-independent monitoring and process management components
+ Shared Linux resource collectors, a versioned snapshot executable, restricted
+ process action helper, workload inventory and resource controls, advanced system
+ and network observations, history and diagnostic backends. No desktop environment
+ is required by this package.
+Breaks: majoris-processes (<< 0.13.0)
+Replaces: majoris-processes (<< 0.13.0)
+
+Package: majoris-processes-cli
+Architecture: linux-any
+Depends: ${misc:Depends}, majoris-processes-core (= ${binary:Version}), python3
+Suggests: systemd, majoris-processes-monitor
+Description: Headless process and resource monitoring command
+ Provides an interactive terminal monitor, process listings, repeated CPU-ranked observations, performance data,
+ service and session inspection, workload monitoring and resource controls, explicit
+ lifetime-checked signals and I/O priority, and machine readable output without GTK or a graphical session.
+
+Package: majoris-processes-monitor
+Architecture: linux-any
+Depends: ${misc:Depends}, majoris-processes-cli (= ${binary:Version}), systemd
+Description: Optional persistent host history and health monitoring services
+ Opt-in, unprivileged system and personal systemd monitors retain private host,
+ workload and service history, evaluate configurable health rules and publish
+ local snapshots. They do not start automatically or listen on the network.
+
+Package: majoris-processes-accounting
+Architecture: linux-any
+Depends: ${misc:Depends}, python3
+Recommends: python3-bpfcc
+Description: Optional administrator-run socket accounting provider
+ Provides optional per-user or managed all-UID socket payload accounting.
+ Installation does not attach BPF programs or start privileged collection.
+Breaks: majoris-processes (<< 0.13.0)
+Replaces: majoris-processes (<< 0.13.0)

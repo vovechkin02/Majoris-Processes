@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: desktop snapshot validates metric ranges and time
+ok 1 - desktop snapshot validates metric ranges and time
+  ---
+  duration_ms: 0.799698
+  type: 'test'
+  ...
+# Subtest: desktop graph isolates observations and missing samples
+ok 2 - desktop graph isolates observations and missing samples
+  ---
+  duration_ms: 0.65389
+  type: 'test'
+  ...
+# Subtest: desktop graph history expires and clears
+ok 3 - desktop graph history expires and clears
+  ---
+  duration_ms: 1.025387
+  type: 'test'
+  ...
+# Subtest: stat identity preserves exact ticks and rejects malformed or different PID records
+ok 4 - stat identity preserves exact ticks and rejects malformed or different PID records
+  ---
+  duration_ms: 0.790946
+  type: 'test'
+  ...
+# Subtest: window association excludes recycled PID and different process lifetimes
+ok 5 - window association excludes recycled PID and different process lifetimes
+  ---
+  duration_ms: 0.709794
+  type: 'test'
+  ...
+# Subtest: restart rejects ambiguous windows, missing launchers and the manager itself
+ok 6 - restart rejects ambiguous windows, missing launchers and the manager itself
+  ---
+  duration_ms: 0.265528
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 61.072605

@@ -25,7 +25,8 @@ namespace Processes.Tests {
         assert (app.get_windows ().length () == 1);
         assert (window.get_current_page () == "processes");
         string[] pages = { "processes", "performance", "app-history", "startup-apps",
-            "users", "details", "services", "file-systems", "settings" };
+            "users", "details", "services", "file-systems", "workloads",
+                    "advanced-system", "settings" };
         foreach (var page in pages) {
             assert (window.navigate_to (page));
             assert (window.get_current_page () == page);

@@ -12,6 +12,12 @@
             <object class="GtkBox">
                 <property name="spacing">8</property>
                 <child>
+                    <object class="GtkMenuButton" id="columns_button">
+                        <property name="icon-name">view-list-symbolic</property>
+                        <property name="tooltip-text">Choose columns</property>
+                    </object>
+                </child>
+                <child>
                     <object class="GtkCheckButton" id="show_hidden">
                         <property name="label">Show hidden file systems</property>
                         <property name="hexpand">true</property>

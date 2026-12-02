@@ -1,3 +1,146 @@
+majoris-processes (0.29.0) unstable; urgency=medium
+
+  * Strengthen package unit and opt-in activation verification.
+  * Publish hash-verified ISO artifacts atomically.
+  * Add reproducible source qualification and target-system evidence procedures.
+
+ -- Majoris project <maintainer@localhost>  Wed, 02 Dec 2026 12:00:00 +1100
+
+majoris-processes (0.28.0) unstable; urgency=medium
+
+  * Expose retained exits, latest measurements and exact history comparisons.
+  * Add terminal targeting and PSS continuation with stale-observation feedback.
+  * Sample exact workload health rules and optionally retain qualified UID PSS.
+
+ -- Majoris project <maintainer@localhost>  Wed, 02 Dec 2026 11:30:00 +1100
+
+majoris-processes (0.27.0) unstable; urgency=medium
+
+  * Stream network protocol tables with bounded sorted continuation.
+  * Validate component continuity for runtime storage and network rates.
+  * Reconcile retained health incidents and custom service recovery rules.
+  * Account known departed process payload observations without extrapolation.
+
+ -- Majoris project <maintainer@localhost>  Wed, 02 Dec 2026 11:00:00 +1100
+
+majoris-processes (0.26.0) unstable; urgency=medium
+
+  * Add an expandable workload hierarchy and compatible history comparisons.
+  * Add a typed personal health-rule editor and shared notification delivery.
+  * Expose graphical scheduling policies and extended terminal views and properties.
+  * Add targeted performance-counter samples and coverage-checked ratios.
+
+ -- Majoris project <maintainer@localhost>  Wed, 02 Dec 2026 10:00:00 +1100
+
+majoris-processes (0.25.0) unstable; urgency=medium
+
+  * Add paged socket, namespace, runtime and targeted proportional memory queries.
+  * Retain optional verified runtime series and derived rates.
+  * Reuse validated personal performance snapshots in the desktop view.
+  * Add verified containerd task pause/resume and registered nspawn scope controls.
+
+ -- Majoris project <maintainer@localhost>  Wed, 02 Dec 2026 09:30:00 +1100
+
+majoris-processes (0.24.0) unstable; urgency=medium
+
+  * Retain bounded kernel exit records with transactional file checkpoints.
+  * Preserve latest measurement freshness across rotating history pages.
+  * Evaluate available health observations independently of history selection.
+  * Page eligible personal process lifetimes and harden optional BCC accounting.
+
+ -- Majoris project <maintainer@localhost>  Wed, 02 Dec 2026 06:48:00 +1100
+
+majoris-processes (0.23.0) unstable; urgency=medium
+
+  * Add optional kernel exit accounting, proportional memory, hardware counter
+    sampling, non-real-time scheduler policies, NVLink status and managed socket
+    accounting. Extend marked autostart attribution to user application scopes.
+
+ -- Majoris project <maintainer@localhost>  Tue, 01 Dec 2026 20:32:00 +1100
+
+majoris-processes (0.22.0) unstable; urgency=medium
+
+  * Add sortable workload resource pages and scoped service navigation.
+  * Add verified local rootless Docker and registered nspawn adapters.
+  * Expose terminal management, process scheduling and headless diagnostics.
+  * Associate visible QEMU lifetimes and explicitly scoped network counters.
+
+ -- Majoris project <maintainer@localhost>  Tue, 01 Dec 2026 19:30:00 +1100
+
+majoris-processes (0.21.0) unstable; urgency=medium
+
+  * Plot selected retained resource series and expose monitoring coverage and boot changes.
+  * Retain automatic restart, carrier and optional classified kernel warning events.
+  * Validate personal health configuration edits and deliver new personal incidents.
+  * Add boot timing diagnostics and exact series queries to the headless interface.
+
+ -- Majoris project <maintainer@localhost>  Tue, 01 Dec 2026 18:58:00 +1100
+
+majoris-processes (0.20.0) unstable; urgency=medium
+
+  * Page workload and service inventories and rotate historical collection targets.
+  * Reuse optional private personal snapshots across command-line clients.
+  * Reconcile grouped process rows and page diagnostic file searches.
+
+ -- Majoris project <maintainer@localhost>  Tue, 01 Dec 2026 16:25:00 +1100
+
+majoris-processes (0.19.0) unstable; urgency=medium
+
+  * Reconcile flat process rows by lifetime and bound expensive refreshes.
+  * Report process and descriptor coverage and reduce repeated catalog work.
+  * Add large-inventory benchmarks and desktop/headless installation gates.
+
+ -- Majoris project <maintainer@localhost>  Tue, 01 Dec 2026 15:21:00 +1100
+
+majoris-processes (0.18.0) unstable; urgency=medium
+
+  * Add an interactive headless terminal monitor and lifetime-confirmed signals.
+  * Complete process sort choices, filters, and administrative column controls.
+  * Expand structured property reports and resource-unit presentation.
+
+ -- Majoris project <maintainer@localhost>  Tue, 01 Dec 2026 16:00:00 +1100
+
+majoris-processes (0.17.0) unstable; urgency=medium
+
+  * Add service health, accounting, timer and pending job observations.
+  * Add local container and VM discovery and confirmed lifecycle operations.
+  * Share optional runtime adapters between desktop and headless clients.
+
+ -- Majoris project <maintainer@localhost>  Tue, 01 Dec 2026 16:00:00 +1100
+
+majoris-processes (0.16.0) unstable; urgency=medium
+
+  * Retain bounded, private host, workload and service history at four resolutions.
+  * Add configurable health rules, incident history and diagnostic summaries.
+  * Extend desktop observations and headless metrics export; add opt-in monitors.
+
+ -- Majoris project <maintainer@localhost>  Tue, 01 Dec 2026 16:00:00 +1100
+
+majoris-processes (0.15.0) unstable; urgency=medium
+
+  * Add shared network connection, namespace and protocol observations.
+  * Add NUMA, memory commitment, huge page, inode and storage topology metrics.
+  * Add optional accelerator health and NVIDIA compute partition observations.
+  * Extend the desktop, CLI and qualification contracts.
+
+ -- Majoris project <maintainer@localhost>  Tue, 01 Dec 2026 15:00:00 +1100
+
+majoris-processes (0.14.0) unstable; urgency=medium
+
+  * Add shared cgroup v2 workload inventory and confirmed systemd resource controls.
+  * Add cgroup and service grouping, non-login process owners and I/O priority.
+  * Extend desktop navigation, headless commands, tests and package validation.
+
+ -- Majoris project <maintainer@localhost>  Tue, 01 Dec 2026 14:00:00 +1100
+
+majoris-processes (0.13.0) unstable; urgency=medium
+
+  * Share collection snapshots across desktop consumers and headless readers.
+  * Add the headless command and an opt-in local system snapshot service.
+  * Separate desktop, core, CLI, system monitor, and optional accounting packages.
+
+ -- Majoris project <maintainer@localhost>  Tue, 01 Dec 2026 13:30:00 +1100
+
 majoris-processes (0.12.1) unstable; urgency=medium
 
   * Improve physical GPU identity, firmware memory inventory and battery telemetry.

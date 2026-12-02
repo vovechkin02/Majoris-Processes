@@ -94,10 +94,14 @@ namespace Processes {
         /** Remaining descriptor checks for this collection. */
         private uint remaining = MAX_DESCRIPTORS;
 
+        /** True when a global or per-process descriptor budget prevented further reads. */
+        public bool limited { get; private set; }
+
         /** Reads only descriptors pointing at DRM or accelerator device nodes. */
         public DrmObservation read_process (string path, Cancellable request) throws Error {
             var observation = new DrmObservation ();
             if (remaining == 0) {
+                limited = true;
                 return observation;
             }
             Dir directory;
@@ -140,6 +144,9 @@ namespace Processes {
                     request.set_error_if_cancelled ();
                     // Descriptors can close or become inaccessible during the scan.
                 }
+            }
+            if (remaining == 0 || count >= MAX_PROCESS_DESCRIPTORS) {
+                limited = true;
             }
             return observation;
         }

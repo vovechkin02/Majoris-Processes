@@ -5,15 +5,17 @@ model_test = executable(
   include_directories: native_include,
   dependencies: core_deps,
 )
-window_test = executable(
-  'test-main-window',
-  core_sources + native_sources + network_native_sources + hardware_native_sources +
-    window_sources + application_sources + [version_source] +
-    files('integration/test-main-window.vala') + resources,
-  include_directories: native_include,
-  dependencies: app_deps,
-  vala_args: resource_vala_args,
-)
+if desktop_enabled
+  window_test = executable(
+    'test-main-window',
+    core_sources + native_sources + network_native_sources + hardware_native_sources +
+      window_sources + application_sources + [version_source] +
+      files('integration/test-main-window.vala') + resources,
+    include_directories: native_include,
+    dependencies: app_deps,
+    vala_args: resource_vala_args,
+  )
+endif
 
 sampling_test = executable(
   'test-process-sampling',
@@ -75,10 +77,12 @@ native_test_library = shared_library(
   install: false,
 )
 
-test_env = environment()
-test_env.set('GSETTINGS_SCHEMA_DIR', schema_dir)
-test_env.set('GSETTINGS_BACKEND', 'memory')
-test_env.set('GTK_A11Y', 'none')
+if desktop_enabled
+  test_env = environment()
+  test_env.set('GSETTINGS_SCHEMA_DIR', schema_dir)
+  test_env.set('GSETTINGS_BACKEND', 'memory')
+  test_env.set('GTK_A11Y', 'none')
+endif
 
 test('Process identity and metadata', model_test, suite: 'unit')
 test('Desktop metadata and navigation contract', python,
@@ -87,12 +91,14 @@ test('Desktop metadata and navigation contract', python,
 test('Declaration documentation coverage', python,
   args: [files('../tools/check_documentation.py'), meson.project_source_root()],
   suite: 'unit')
-test('Command-line version and argument handling', python,
-  args: [files('integration/test_cli.py'), processes_exe, meson.project_version()],
-  env: test_env, suite: 'integration', depends: [schema_target])
-test('Window navigation and preference persistence', python,
-  args: [files('integration/run_gui_test.py'), window_test],
-  env: test_env, suite: 'integration', depends: [schema_target], timeout: 45)
+if desktop_enabled
+  test('Command-line version and argument handling', python,
+    args: [files('integration/test_cli.py'), processes_exe, meson.project_version()],
+    env: test_env, suite: 'integration', depends: [schema_target])
+  test('Window navigation and preference persistence', python,
+    args: [files('integration/run_gui_test.py'), window_test],
+    env: test_env, suite: 'integration', depends: [schema_target], timeout: 45)
+endif
 
 test('History storage and interval accounting', python,
   args: ['-B', files('unit/test_history.py')], suite: 'unit', timeout: 45)
@@ -159,3 +165,72 @@ if dpkg_deb.found() and dpkg_parsechangelog.found()
   test('Debian payload and ISO staging contract', python,
     args: ['-B', files('release/test_package_contract.py')], suite: 'release', timeout: 60)
 endif
+
+coordinator_test = executable(
+  'test-snapshot-coordinator',
+  core_sources + native_sources + network_native_sources + hardware_native_sources +
+    [version_source] + files('unit/test-snapshot-coordinator.vala'),
+  include_directories: native_include,
+  dependencies: core_deps,
+)
+test('Shared snapshot coordination and cancellation', coordinator_test, suite: 'unit')
+test('Headless command and private system snapshot contracts', python,
+  args: ['-B', files('unit/test_headless.py')], suite: 'unit', timeout: 45)
+test('Native headless snapshots without a display', python,
+  args: ['-B', files('integration/test_headless_backend.py'), snapshot_exe],
+  suite: 'integration', timeout: 180)
+
+test('Cgroup workload inventory and resource control contracts', python,
+  args: ['-B', files('unit/test_workloads.py')], suite: 'unit', timeout: 45)
+
+test('Advanced system and network observation contracts', python,
+  args: ['-B', files('unit/test_system_observations.py')], suite: 'unit', timeout: 45)
+
+test('Persistent system history, health rules and metrics export', python,
+  args: ['-B', files('unit/test_system_history.py')], suite: 'unit', timeout: 45)
+
+test('Local runtime inventory and administration contracts', python,
+  args: ['-B', files('unit/test_runtime_admin.py')], suite: 'unit', timeout: 45)
+
+test('Interactive terminal monitor and process presentation', python,
+  args: ['-B', files('unit/test_terminal_monitor.py')], suite: 'unit', timeout: 30)
+
+test('Large inventory presentation and adaptive sampling', python,
+  args: ['-B', files('unit/test_scalability.py')], suite: 'unit', timeout: 30)
+
+# Explicit opt-in benchmark; not a hardware-dependent correctness gate.
+executable(
+  'test-process-model-benchmark',
+  core_sources + native_sources + network_native_sources + hardware_native_sources +
+    [version_source] + files('benchmarks/process-model-benchmark.vala'),
+  include_directories: native_include,
+  dependencies: core_deps,
+  build_by_default: false,
+)
+
+test('Fair collection, continuation and private shared snapshots', python,
+  args: ['-B', files('unit/test_shared_collection.py')], suite: 'unit', timeout: 45)
+
+test('Historical availability, health events and personal configuration', python,
+  args: ['-B', files('unit/test_health_completion.py')], suite: 'unit', timeout: 45)
+
+test('Workload runtime and terminal management completion', python,
+  args: ['-B', files('unit/test_management_completion.py')], suite: 'unit', timeout: 45)
+
+test('Advanced resource accounting and optional provider contracts', python,
+  args: ['-B', files('unit/test_advanced_accounting.py')], suite: 'unit', timeout: 45)
+
+test('Accounting correctness and monitoring reliability', python,
+  args: ['-B', files('unit/test_accounting_reliability.py')], suite: 'unit', timeout: 45)
+
+test('Large-server pagination and verified runtime history', python,
+  args: ['-B', files('unit/test_large_server_collection.py')], suite: 'unit', timeout: 45)
+
+test('Interface consistency and targeted performance counters', python,
+  args: ['-B', files('unit/test_interface_consistency.py')], suite: 'unit', timeout: 45)
+
+test('Correctness and reliability closure', python,
+  args: ['-B', files('unit/test_reliability_closure.py')], suite: 'unit', timeout: 45)
+
+test('Final interface closure and targeted health coverage', python,
+  args: ['-B', files('unit/test_final_interface_closure.py')], suite: 'unit', timeout: 45)

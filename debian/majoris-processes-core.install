@@ -1,0 +1,7 @@
+usr/libexec/majoris-processes-action
+usr/libexec/majoris-processes-snapshot
+usr/libexec/majoris-processes-workloads
+usr/libexec/majoris-processes-system/
+usr/libexec/majoris-processes-history/
+usr/libexec/majoris-processes-diagnostics/
+usr/share/polkit-1/actions/com.majoris.processes.signal.policy

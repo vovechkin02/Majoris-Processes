@@ -11,6 +11,8 @@
                 <choice value="details"/>
                 <choice value="services"/>
                 <choice value="file-systems"/>
+                <choice value="workloads"/>
+                <choice value="advanced-system"/>
                 <choice value="settings"/>
             </choices>
             <default>'processes'</default>
@@ -58,7 +60,7 @@
         </key>
         <key name="process-grouping" type="u">
             <default>0</default>
-            <range min="0" max="2"/>
+            <range min="0" max="4"/>
             <summary>Process grouping</summary>
         </key>
         <key name="process-filter" type="u">
@@ -94,6 +96,10 @@
         <key name="paired-graphs" type="b">
             <default>true</default>
             <summary>Paired graphs</summary>
+        </key>
+        <key name="shared-performance" type="b">
+            <default>false</default>
+            <summary>Reuse private personal performance observations</summary>
         </key>
         <key name="resource-previews" type="b">
             <default>true</default>

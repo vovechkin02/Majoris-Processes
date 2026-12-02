@@ -42,6 +42,9 @@ namespace Processes {
         /** True when some descendants lack storage counters. */
         public bool disk_partial { get; private set; }
 
+        /** Emitted after an existing row receives a new observation on the GTK context. */
+        public signal void refreshed ();
+
         /** Creates a synthetic group node with stable identity. */
         public ProcessRow.group (string key, string name, bool application_group = false) {
             this.key = key;
@@ -66,6 +69,27 @@ namespace Processes {
             children = new ListStore (typeof (ProcessRow));
             network = new NetworkUsage ();
             network.add_payload (sample.key (), sample.payload_rate);
+        }
+
+        /** Updates a matching row without changing its identity or child model. */
+        public void refresh_from (ProcessRow replacement) {
+            assert (key == replacement.key && (sample == null) == (replacement.sample == null));
+            assert (application_group == replacement.application_group);
+            name = replacement.name;
+            sample = replacement.sample;
+            icon = replacement.icon;
+            window_unresponsive = replacement.window_unresponsive;
+            cpu = replacement.cpu;
+            memory = replacement.memory;
+            disk = replacement.disk;
+            energy = replacement.energy;
+            graphics = replacement.graphics;
+            network = replacement.network;
+            cpu_partial = replacement.cpu_partial;
+            memory_partial = replacement.memory_partial;
+            disk_partial = replacement.disk_partial;
+            energy_partial = replacement.energy_partial;
+            refreshed ();
         }
 
         /** Adds a child and aggregates known values for synthetic groups only. */

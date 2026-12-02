@@ -18,6 +18,9 @@ namespace Processes {
         /** Displays the hierarchical resource table. */
         [GtkChild]
         private unowned Gtk.ColumnView user_view;
+        /** Controls the visibility of optional administrative columns. */
+        [GtkChild]
+        private unowned Gtk.MenuButton columns_button;
         /** Requests a fresh scan. */
         [GtkChild]
         private unowned Gtk.Button refresh_button;
@@ -49,6 +52,8 @@ namespace Processes {
         private uint generation;
         /** Owned timer removed when the page unmaps. */
         private uint timer_id;
+        /** Earliest scheduled collection following a slow observation. */
+        private int64 next_automatic_us;
         /** Prevents simultaneous destructive requests. */
         private bool action_busy;
         /** Retains the last action outcome across refreshes. */
@@ -56,10 +61,15 @@ namespace Processes {
         /** Fixed action tokens shared by control validation and confirmation. */
         private const string[] ACTIONS = { "lock", "activate", "terminate", "terminate-user" };
 
+        /** Shared process snapshots avoid a second scan when switching pages. */
+        private SnapshotCoordinator coordinator;
+
         /** Initializes the page without contacting logind until mapped. */
-        public UserPage (Settings? settings = null) {
+        public UserPage (Settings? settings = null, SnapshotCoordinator? coordinator = null) {
             Object ();
+            this.coordinator = coordinator ?? new SnapshotCoordinator (true);
             table = new UserTable (user_view, settings);
+            table.configure_columns (columns_button);
             search.search_changed.connect (rebuild);
             sort_column.notify["selected"].connect (rebuild);
             descending.toggled.connect (rebuild);
@@ -96,7 +106,9 @@ namespace Processes {
             generation++;
             refresh ();
             timer_id = Timeout.add_seconds (REFRESH_SECONDS, () => {
-                refresh ();
+                if (get_monotonic_time () >= next_automatic_us) {
+                    refresh ();
+                }
                 return Source.CONTINUE;
             });
         }
@@ -120,6 +132,7 @@ namespace Processes {
             if (!get_mapped () || scan_request != null || action_busy) {
                 return;
             }
+            int64 started_us = get_monotonic_time ();
             var request = new Cancellable ();
             scan_request = request;
             uint requested_generation = generation;
@@ -131,10 +144,15 @@ namespace Processes {
                 UserSnapshot? result = null;
                 string failure = "";
                 try {
-                    result = new LogindClient (request).collect (request);
                     try {
-                        var scan = new ProcfsReader ().scan (request);
-                        scan.calculate_rates (previous == null ? null : previous.processes);
+                        result = new LogindClient (request).collect (request);
+                    } catch (Error error) {
+                        request.set_error_if_cancelled ();
+                        result = new UserSnapshot ();
+                        result.warning = "Login manager unavailable: " + error.message;
+                    }
+                    try {
+                        var scan = coordinator.collect_processes (request);
                         result.account (scan);
                     } catch (Error error) {
                         request.set_error_if_cancelled ();
@@ -146,6 +164,8 @@ namespace Processes {
                 }
                 Idle.add (() => {
                     scan_request = null;
+                    next_automatic_us = get_monotonic_time () + int64.min (30000000,
+                        2 * (get_monotonic_time () - started_us));
                     if (requested_generation == generation && !request.is_cancelled () &&
                         get_mapped ()) {
                         snapshot = result;

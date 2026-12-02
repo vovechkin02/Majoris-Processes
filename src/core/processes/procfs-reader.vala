@@ -31,11 +31,13 @@ namespace Processes {
                 if (!int.try_parse (name, out pid) || pid <= 0 || name != pid.to_string ()) {
                     continue;
                 }
+                snapshot.candidates++;
                 var sample = read_process (pid, drm_reader, cancellable);
                 if (sample != null) {
                     snapshot.samples.insert (pid, sample);
                 }
             }
+            snapshot.graphics_limited = drm_reader.limited;
             catalog.classify (snapshot);
             if (root == "/proc") {
                 collect_packages (snapshot, cancellable);
@@ -55,14 +57,18 @@ namespace Processes {
 
         /** Resolves visible local executable ownership without attributing container paths. */
         private void collect_packages (ProcessSnapshot snapshot, Cancellable request) throws Error {
-            string[] paths = {};
+            string[] paths = new string[(int) snapshot.samples.size ()];
+            var seen = new HashTable<string, bool> (str_hash, str_equal);
+            int count = 0;
             snapshot.samples.foreach ((pid, sample) => {
-                if (sample.executable != "" && PackageCatalog.local_process ("/proc/%d".printf (pid))) {
-                    paths += sample.executable;
+                if (sample.executable != "" && !seen.contains (sample.executable) &&
+                    PackageCatalog.local_process ("/proc/%d".printf (pid))) {
+                    seen.insert (sample.executable, true);
+                    paths[count++] = sample.executable;
                 }
             });
             try {
-                packages.resolve (paths, request);
+                packages.resolve (paths[0:count], request);
             } catch (Error error) {
                 request.set_error_if_cancelled ();
                 return;
@@ -187,6 +193,10 @@ namespace Processes {
                     stat.substring (first + 1, last - first - 1).make_valid (), uid);
                 var sample = new ProcessSample (record);
                 sample.state = values[0];
+                uint64 flags;
+                if (uint64.try_parse (values[6], out flags)) {
+                    sample.kernel_thread = (flags & 0x00200000) != 0;
+                }
                 sample.cpu_ticks = user_ticks + system_ticks;
                 sample.nice_value = nice_value;
                 sample.session_id = counter (values[3]);

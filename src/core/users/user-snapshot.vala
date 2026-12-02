@@ -33,9 +33,14 @@ namespace Processes {
             });
             scan.samples.foreach ((pid, sample) => {
                 var user = users.lookup (sample.record.uid);
-                if (user != null) {
-                    user.add_sample (sample);
+                if (user == null) {
+                    user = new UserRecord (sample.record.uid, sample.user, "", "", "");
+                    user.state = "No observed login";
+                    user.description = "Visible process owner; no login-manager identity";
+                    user.accounted = true;
+                    users.insert (sample.record.uid, user);
                 }
+                user.add_sample (sample);
                 // Match only the session scope, not arbitrary nested cgroup components.
                 var parts = sample.cgroup.split ("/", 5);
                 if (parts.length >= 4) {

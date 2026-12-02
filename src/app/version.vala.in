@@ -2,11 +2,20 @@ namespace Processes {
     /** Product version generated from the authoritative Meson project version. */
     public const string VERSION = @VERSION@;
 
+    /** Absolute installed path for the personal performance cache reader. */
+    internal const string CLI_PATH = @CLI_PATH_QUOTED@;
+
     /** Absolute installation path of the restricted signal helper. */
     internal const string ACTION_HELPER = @ACTION_HELPER@;
 
     /** Absolute path of the installed unprivileged history command. */
     internal const string HISTORY_HELPER = @HISTORY_HELPER_QUOTED@;
+
+    /** Absolute path of the shared workload inventory and control command. */
+    internal const string WORKLOAD_HELPER = @WORKLOAD_HELPER_QUOTED@;
+
+    /** Absolute path of the shared advanced system observation command. */
+    internal const string SYSTEM_HELPER = @SYSTEM_HELPER_QUOTED@;
 
     /** Absolute installation path of the unprivileged diagnostics command. */
     internal const string DIAGNOSTICS_HELPER = @DIAGNOSTICS_HELPER@;

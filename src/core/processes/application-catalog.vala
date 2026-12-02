@@ -22,6 +22,9 @@ namespace Processes {
             }
             var entry = Native.user_name (uid);
             var name = entry != null ? entry.make_valid () : uid.to_string ();
+            if (users.size () >= 8192) {
+                users.remove_all ();
+            }
             users.insert (uid, name);
             return name;
         }
@@ -42,19 +45,27 @@ namespace Processes {
                     sample.app_icon = app.get_icon ();
                 }
             });
+            // A negative memo entry also terminates future walks through the same chain.
+            var resolved = new HashTable<int, bool> (direct_hash, direct_equal);
             snapshot.samples.foreach ((pid, sample) => {
-                if (sample.app_id != "") {
+                if (sample.app_id != "" || resolved.contains (pid)) {
                     return;
                 }
-                var parent = snapshot.parent_of (sample);
-                while (parent != null && parent.record.uid == sample.record.uid) {
-                    if (parent.app_id != "") {
-                        sample.app_id = parent.app_id;
-                        sample.app_name = parent.app_name;
-                        sample.app_icon = parent.app_icon;
-                        break;
+                var chain = new Queue<ProcessSample> ();
+                ProcessSample? node = sample;
+                while (node != null && node.record.uid == sample.record.uid &&
+                    node.app_id == "" && !resolved.contains (node.record.identity.pid)) {
+                    chain.push_tail (node);
+                    node = snapshot.parent_of (node);
+                }
+                while (!chain.is_empty ()) {
+                    var child = chain.pop_head ();
+                    if (node != null && node.record.uid == sample.record.uid && node.app_id != "") {
+                        child.app_id = node.app_id;
+                        child.app_name = node.app_name;
+                        child.app_icon = node.app_icon;
                     }
-                    parent = snapshot.parent_of (parent);
+                    resolved.insert (child.record.identity.pid, true);
                 }
             });
         }

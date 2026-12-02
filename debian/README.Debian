@@ -15,3 +15,19 @@ configuration. Close running Processes windows before upgrading or removing.
 
 The maintainer address and copyright record are provisional. This source package
 is for authorized local qualification; no public distribution license is declared.
+
+Version 0.13.0 splits the desktop, core, CLI, monitor and optional accounting
+packages. Install core and CLI for a headless server. The optional system monitor
+is not automatically enabled or started. Administrators may explicitly enable it
+with systemctl enable --now majoris-processes-system-monitor.service. Its private
+/run snapshot remains transient; since 0.16.0 the optional service also retains
+private SQLite history in /var/lib/majoris-processes-system. Stop it before upgrade or removal when
+performing qualification. See docs/server-foundation.md.
+
+For 0.29.0 production qualification, disable any previously enabled optional
+personal monitor and exit-history timer in each test user's session, and stop
+any explicitly enabled system monitor or socket-accounting service before a
+controlled upgrade/remove test. Verify installed unit files, generated scripts,
+permissions and private data preservation in a disposable VM. No automatic
+activation of any of these units is intended. The release remains a local
+qualification candidate until native tests and distribution metadata are approved.

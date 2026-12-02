@@ -1,12 +1,15 @@
 project(
   'majoris-processes',
   ['c', 'vala'],
-  version: '0.12.1',
+  version: '0.29.0',
   meson_version: '>=1.3.0',
   default_options: ['c_std=gnu11', 'warning_level=2'],
 )
 
-gnome = import('gnome')
+desktop_enabled = get_option('desktop')
+if desktop_enabled
+  gnome = import('gnome')
+endif
 python = import('python').find_installation('python3')
 
 vala_compiler = meson.get_compiler('vala')
@@ -19,14 +22,32 @@ add_project_arguments('--target-glib=2.80', language: 'vala')
 glib_dep = dependency('glib-2.0', version: '>=2.80')
 gobject_dep = dependency('gobject-2.0', version: '>=2.80')
 gio_dep = dependency('gio-2.0', version: '>=2.80')
-gtk_dep = dependency('gtk4', version: '>=4.14')
-adw_dep = dependency('libadwaita-1', version: '>=1.5')
+json_dep = dependency('json-glib-1.0', version: '>=1.6')
 dl_dep = meson.get_compiler('c').find_library('dl', required: true)
 core_deps = [glib_dep, gobject_dep, gio_dep, dl_dep]
-app_deps = core_deps + [gtk_dep, adw_dep]
+if desktop_enabled
+  gtk_dep = dependency('gtk4', version: '>=4.14')
+  adw_dep = dependency('libadwaita-1', version: '>=1.5')
+  app_deps = core_deps + [gtk_dep, adw_dep, json_dep]
+endif
 
 config = configuration_data()
 config.set_quoted('VERSION', meson.project_version())
+config.set('SNAPSHOT_HELPER', get_option('prefix') / get_option('libexecdir') /
+  'majoris-processes-snapshot')
+config.set('WORKLOAD_HELPER', get_option('prefix') / get_option('libexecdir') /
+  'majoris-processes-workloads')
+config.set_quoted('WORKLOAD_HELPER_QUOTED', get_option('prefix') / get_option('libexecdir') /
+  'majoris-processes-workloads')
+config.set('SYSTEM_HELPER', get_option('prefix') / get_option('libexecdir') /
+  'majoris-processes-system' / 'system_main.py')
+config.set_quoted('SYSTEM_HELPER_QUOTED', get_option('prefix') / get_option('libexecdir') /
+  'majoris-processes-system' / 'system_main.py')
+config.set('CLI_PATH', get_option('prefix') / get_option('bindir') / 'processes')
+config.set_quoted('CLI_PATH_QUOTED', get_option('prefix') / get_option('bindir') / 'processes')
+config.set('CLI_VERSION', meson.project_version())
+config.set('ACCOUNTING_HELPER', get_option('prefix') / get_option('libexecdir') /
+  'majoris-processes-accounting' / 'socket_collector.py')
 config.set('APP_EXECUTABLE', get_option('prefix') / get_option('bindir') / 'majoris-processes')
 helper_path = get_option('prefix') / get_option('libexecdir') / 'majoris-processes-action'
 config.set_quoted('ACTION_HELPER', helper_path)
@@ -46,5 +67,7 @@ subdir('data')
 subdir('src')
 subdir('tests')
 
-gnome.post_install(glib_compile_schemas: true, update_desktop_database: true,
-  gtk_update_icon_cache: true)
+if desktop_enabled
+  gnome.post_install(glib_compile_schemas: true, update_desktop_database: true,
+    gtk_update_icon_cache: true)
+endif

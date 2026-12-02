@@ -25,6 +25,11 @@ namespace Processes {
             view.model = selection;
         }
 
+        /** Connects the shared visibility selector to the persistent layout. */
+        public void configure_columns (Gtk.MenuButton button) {
+            layout.configure_menu (button);
+        }
+
         /** Persists column changes when the owning page becomes hidden. */
         public void save_layout () {
             layout.save ();

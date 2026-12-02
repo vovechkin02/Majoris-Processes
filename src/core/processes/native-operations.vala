@@ -45,6 +45,10 @@ namespace Processes.Native {
     [CCode (cname = "processes_set_nice", cheader_filename = "process-native.h")]
     internal extern int set_nice (int pid, uint64 start, int value);
 
+    /** Changes observed non-real-time threads to normal, batch or idle policy. */
+    [CCode (cname = "processes_set_scheduler", cheader_filename = "process-native.h")]
+    internal extern int set_scheduler (int pid, uint64 start, int policy);
+
     /** Applies a thread-group affinity list and returns errno or zero. */
     [CCode (cname = "processes_set_affinity", cheader_filename = "process-native.h")]
     internal extern int set_affinity (int pid, uint64 start, string list);
@@ -52,6 +56,14 @@ namespace Processes.Native {
     /** Changes thread-group idle scheduling and returns errno or zero. */
     [CCode (cname = "processes_set_efficiency", cheader_filename = "process-native.h")]
     internal extern int set_efficiency (int pid, uint64 start, int enabled);
+
+    /** Returns the leader's kernel-encoded I/O priority, or -1 when unavailable. */
+    [CCode (cname = "processes_get_io_priority", cheader_filename = "process-native.h")]
+    internal extern int get_io_priority (int pid, uint64 start);
+
+    /** Applies default, best-effort or idle I/O priority to observed threads. */
+    [CCode (cname = "processes_set_io_priority", cheader_filename = "process-native.h")]
+    internal extern int set_io_priority (int pid, uint64 start, int priority_class, int level);
 
     /** Reads ELF architecture from a regular executable without running it. */
     [CCode (cname = "processes_executable_architecture", cheader_filename = "process-native.h")]

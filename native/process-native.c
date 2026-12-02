@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <linux/ioprio.h>
 #include <pwd.h>
 #include <sched.h>
 #include <signal.h>
@@ -181,6 +182,24 @@ static int apply_thread(int tid, int operation, int value, const cpu_set_t *mask
     if (operation == 1) {
         return sched_setaffinity(tid, bytes, mask) < 0 ? errno : 0;
     }
+    if (operation == 3) {
+#ifdef SYS_ioprio_set
+        return syscall(SYS_ioprio_set, IOPRIO_WHO_PROCESS, tid, value) < 0 ? errno : 0;
+#else
+        return ENOSYS;
+#endif
+    }
+    if (operation == 4) {
+        int current = sched_getscheduler(tid);
+        if (current < 0) {
+            return errno;
+        }
+        if (current != SCHED_OTHER && current != SCHED_BATCH && current != SCHED_IDLE) {
+            return EOPNOTSUPP;
+        }
+        struct sched_param parameter = { .sched_priority = 0 };
+        return sched_setscheduler(tid, value, &parameter) < 0 ? errno : 0;
+    }
     int policy = sched_getscheduler(tid);
     if (policy < 0) {
         return errno;
@@ -260,6 +279,47 @@ int processes_set_nice(int pid, uint64_t start, int value)
         return EINVAL;
     }
     return apply_group(pid, start, 0, value, NULL, 0);
+}
+
+/** Changes only non-real-time policies for the validated observed thread group. */
+int processes_set_scheduler(int pid, uint64_t start, int policy)
+{
+    if (policy != SCHED_OTHER && policy != SCHED_BATCH && policy != SCHED_IDLE) {
+        return EINVAL;
+    }
+    return apply_group(pid, start, 4, policy, NULL, 0);
+}
+
+/** Reads the leader I/O priority without exposing a stale numeric PID observation. */
+int processes_get_io_priority(int pid, uint64_t start)
+{
+#ifdef SYS_ioprio_get
+    uint64_t before = 0;
+    uint64_t after = 0;
+    if (pid <= 0 || start == 0 || read_start(pid, &before) != 0 || before != start) {
+        return -1;
+    }
+    long result = syscall(SYS_ioprio_get, IOPRIO_WHO_PROCESS, pid);
+    if (result < 0 || result > INT_MAX || read_start(pid, &after) != 0 || after != start) {
+        return -1;
+    }
+    return (int)result;
+#else
+    (void)pid;
+    (void)start;
+    return -1;
+#endif
+}
+
+/** Applies an allowlisted I/O priority to the observed thread group. */
+int processes_set_io_priority(int pid, uint64_t start, int priority_class, int level)
+{
+    if ((priority_class != IOPRIO_CLASS_NONE && priority_class != IOPRIO_CLASS_BE &&
+         priority_class != IOPRIO_CLASS_IDLE) || level < 0 || level >= IOPRIO_BE_NR ||
+        (priority_class != IOPRIO_CLASS_BE && level != 0)) {
+        return EINVAL;
+    }
+    return apply_group(pid, start, 3, (priority_class << IOPRIO_CLASS_SHIFT) | level, NULL, 0);
 }
 
 /** Parses a single CPU number without accepting signs, whitespace or overflow. */

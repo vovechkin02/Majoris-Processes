@@ -1,0 +1,13 @@
+[Unit]
+Description=Majoris Processes optional completed-process accounting
+Documentation=man:processes(1)
+
+[Service]
+Type=oneshot
+ExecStart=@CLI_PATH@ exit-accounting --retain --yes --limit 1 --format json
+UMask=0077
+NoNewPrivileges=yes
+StandardOutput=null
+MemoryMax=128M
+TasksMax=16
+TimeoutStartSec=30s

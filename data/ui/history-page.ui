@@ -14,6 +14,12 @@
             <object class="GtkBox">
                 <property name="spacing">8</property>
                 <child>
+                    <object class="GtkMenuButton" id="columns_button">
+                        <property name="icon-name">view-list-symbolic</property>
+                        <property name="tooltip-text">Choose columns</property>
+                    </object>
+                </child>
+                <child>
                     <object class="GtkSearchEntry" id="search">
                         <property name="hexpand">true</property>
                         <property name="placeholder-text">Search application history</property>

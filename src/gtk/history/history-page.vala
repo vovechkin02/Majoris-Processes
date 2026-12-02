@@ -24,6 +24,9 @@ namespace Processes {
         /** Displays historical rows. */
         [GtkChild]
         private unowned Gtk.ColumnView history_view;
+        /** Controls the visibility of optional administrative columns. */
+        [GtkChild]
+        private unowned Gtk.MenuButton columns_button;
         /** Requests a new report. */
         [GtkChild]
         private unowned Gtk.Button refresh_button;
@@ -63,6 +66,7 @@ namespace Processes {
         public HistoryPage (Settings? settings = null) {
             Object ();
             table = new HistoryTable (history_view, settings);
+            table.configure_columns (columns_button);
             period.selected = 2;
             sort_column.selected = 1;
             descending.active = true;

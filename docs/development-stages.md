@@ -2,7 +2,7 @@
 
 The application targets relevant feature parity with GNOME System Monitor, Windows 11
 Task Manager and macOS Activity Monitor, using native Linux facilities. Stages 1 through 11 provide the foundation, process management, core and advanced performance dashboard, process details, service management, user/session management, startup application management, persistent application history, advanced diagnostics, and desktop integration.
-Native Vala/GTK qualification and the dependent feature stages remain pending.
+The original stages are retained. The owner reports that the preceding checkout was compiled and corrected with Codex; new changes require separate qualification. See the current server extension below.
 
 | Stage | Scope | Status |
 |---|---|---|
@@ -74,3 +74,40 @@ ISO staging and measured history aggregation optimization. See the
 See [current qualification](feature-completion-qualification.md) for the remaining
 feature work and its explicitly scoped limitations. The twelve original stages and
 previous qualification reports remain historical records.
+
+## Consumer and server extension (0.13.0)
+
+| Priority | Scope | Status |
+|---|---|---|
+| Server 1 | Shared monitoring architecture, CLI, system snapshot service and split packaging | Implemented in source; native qualification pending |
+| Server 2 | Workload/cgroup controls and service-account accounting | Implemented in source; live qualification pending |
+| Server 3 | System and network performance, NUMA, inode and accelerator telemetry | Implemented in source; live qualification pending |
+| Server 4 | System-wide persistent history, alerts and diagnostics | Implemented; qualification pending |
+| Server 5 | Expanded services, containers and virtual machines | Implemented; qualification pending |
+| Server 6 | Interactive terminal and capability-aware interface | Implemented; qualification pending |
+| Server 7 | Scalability and final qualification | Implemented; qualification pending |
+
+See [server foundation](server-foundation.md) and the [qualification report](server-priority-1-qualification.md). Earlier stage reports describe their historical releases, not current missing stages.
+
+
+## Server Priority 2 (0.14.0)
+
+Workload inventory, systemd resource controls, service/cgroup grouping, non-login process owners and observed-thread I/O scheduling are implemented. Live manager qualification and remaining integration and scalability limitations are tracked in [server workload qualification](server-priority-2-qualification.md). Server Priority 3 is advanced system and network performance.
+
+## Server Priority 3 (0.15.0)
+
+Advanced System and the six read-only headless commands share network, NUMA, memory,
+local inode, storage topology and accelerator health observations. See the
+[observation contracts](server-system-observations.md) and
+[qualification report](server-priority-3-qualification.md). Priority 4 adds persistent
+system history, alerts and expanded diagnostics.
+
+Server Priority 6 (0.18.0) extends the existing shared CLI with an interactive
+terminal presentation and completes desktop sort choices, process filters and
+administrative visibility controls. See [terminal management](server-terminal-management.md)
+and [qualification](server-priority-6-qualification.md). Server Priority 7 is
+scalability and final qualification.
+
+## Server Priority 7 (0.19.0)
+
+All seven server priorities have source implementations. Flat process views now reuse lifetime-keyed rows and bound cells; sampling backs off after costly reads. See [scalability and qualification](server-priority-7-qualification.md) for measured presentation benchmarks and outstanding native release gates.

@@ -11,11 +11,13 @@ core_sources = files(
   'core/hardware/hardware-reader.vala',
   'core/hardware/nvml-process-reader.vala',
   'core/hardware/resource-accounting.vala',
+  'core/monitoring/snapshot-coordinator.vala',
   'core/performance/network-metadata.vala',
   'core/performance/performance-history.vala',
   'core/performance/performance-reader.vala',
   'core/performance/performance-resource.vala',
   'core/performance/performance-snapshot.vala',
+  'core/performance/shared-performance.vala',
   'core/process-identity.vala',
   'core/process-record.vala',
   'core/processes/application-catalog.vala',
@@ -44,45 +46,107 @@ network_native_sources = files('../native/network-native.c')
 hardware_native_sources = files('../native/intel-native.c', '../native/nvml-native.c',
   '../native/smbios-native.c')
 native_include = include_directories('../native')
-window_sources = files(
-  'gtk/column-layout.vala',
-  'gtk/desktop/compact-window.vala',
-  'gtk/desktop/desktop-launcher.vala',
-  'gtk/desktop/desktop-monitor.vala',
-  'gtk/desktop/file-systems-page.vala',
-  'gtk/desktop/inhibitor-window.vala',
-  'gtk/details/diagnostics-window.vala',
-  'gtk/details/inspection-view.vala',
-  'gtk/details/process-properties.vala',
-  'gtk/history/battery-history-chart.vala',
-  'gtk/history/history-page.vala',
-  'gtk/history/history-table.vala',
-  'gtk/main-window.vala',
-  'gtk/performance/performance-chart.vala',
-  'gtk/performance/performance-page.vala',
-  'gtk/processes/process-page.vala',
-  'gtk/processes/process-table.vala',
-  'gtk/processes/resource-cell.vala',
-  'gtk/services/service-page.vala',
-  'gtk/services/service-properties.vala',
-  'gtk/services/service-table.vala',
-  'gtk/startup/startup-page.vala',
-  'gtk/startup/startup-table.vala',
-  'gtk/users/user-page.vala',
-  'gtk/users/user-table.vala',
-)
-application_sources = files('app/application.vala')
-entry_source = files('app/main.vala')
+if desktop_enabled
+  window_sources = files(
+    'gtk/column-layout.vala',
+    'gtk/desktop/compact-window.vala',
+    'gtk/desktop/desktop-launcher.vala',
+    'gtk/desktop/desktop-monitor.vala',
+    'gtk/desktop/file-systems-page.vala',
+    'gtk/desktop/history-notifications.vala',
+    'gtk/desktop/inhibitor-window.vala',
+    'gtk/details/diagnostics-window.vala',
+    'gtk/details/inspection-view.vala',
+    'gtk/details/process-properties.vala',
+    'gtk/history/battery-history-chart.vala',
+    'gtk/history/history-page.vala',
+    'gtk/history/history-table.vala',
+    'gtk/main-window.vala',
+    'gtk/performance/performance-chart.vala',
+    'gtk/performance/performance-page.vala',
+    'gtk/processes/process-page.vala',
+    'gtk/processes/process-table.vala',
+    'gtk/processes/resource-cell.vala',
+    'gtk/services/service-page.vala',
+    'gtk/services/service-properties.vala',
+    'gtk/services/service-table.vala',
+    'gtk/startup/startup-page.vala',
+    'gtk/startup/startup-table.vala',
+    'gtk/users/user-page.vala',
+    'gtk/users/user-table.vala',
+    'gtk/system/health-rule-editor.vala',
+    'gtk/system/history-chart.vala',
+    'gtk/system/system-observation-page.vala',
+    'gtk/workloads/workload-page.vala',
+    'gtk/workloads/workload-summary.vala',
+  )
+  application_sources = files('app/application.vala')
+  entry_source = files('app/main.vala')
 
-processes_exe = executable(
-  'majoris-processes',
+  processes_exe = executable(
+    'majoris-processes',
+    core_sources + native_sources + network_native_sources + hardware_native_sources +
+      window_sources + application_sources + entry_source +
+      [version_source] + resources,
+    include_directories: native_include,
+    dependencies: app_deps,
+    vala_args: resource_vala_args,
+    install: true,
+  )
+endif
+
+# The CLI and graphical app compile the same core sources without linking GTK here.
+snapshot_exe = executable(
+  'majoris-processes-snapshot',
   core_sources + native_sources + network_native_sources + hardware_native_sources +
-    window_sources + application_sources + entry_source +
-    [version_source] + resources,
+    files('cli/main.vala', 'cli/snapshot-command.vala', 'cli/snapshot-output.vala') +
+    [version_source],
   include_directories: native_include,
-  dependencies: app_deps,
-  vala_args: resource_vala_args,
+  dependencies: core_deps + [json_dep],
   install: true,
+  install_dir: get_option('libexecdir'),
+)
+
+install_data(
+  'workloads/workloads_main.py',
+  rename: 'majoris-processes-workloads',
+  install_dir: get_option('libexecdir'),
+  install_mode: 'rwxr-xr-x',
+)
+
+system_path = get_option('libexecdir') / 'majoris-processes-system'
+install_data(
+  'system/accelerators.py',
+  'system/advanced_accounting.py',
+  'system/exit_history.py',
+  'system/connections.py',
+  'system/health.py',
+  'system/health_config.py',
+  'system/health_events.py',
+  'system/history_monitor.py',
+  'system/observations.py',
+  'system/performance.py',
+  'system/runtime_commands.py',
+  'system/runtime_history.py',
+  'system/runtime_inventory.py',
+  'system/service_admin.py',
+  'system/system_diagnostics.py',
+  'system/system_history.py',
+  install_dir: system_path,
+)
+install_data('system/system_main.py', install_dir: system_path,
+  install_mode: 'rwxr-xr-x')
+
+install_data('cli/terminal_monitor.py',
+  install_dir: get_option('libexecdir') / 'majoris-processes-cli')
+
+cli_script = configure_file(
+  input: 'cli/commands.py',
+  output: 'processes',
+  configuration: config,
+  install: true,
+  install_dir: get_option('bindir'),
+  install_mode: 'rwxr-xr-x',
 )
 
 signal_helper = executable(

@@ -1,5 +1,50 @@
 # Architecture
 
+## Advanced system observations (0.15.0)
+
+The desktop `SystemObservationPage` and headless `processes` command consume one
+versioned JSON protocol emitted by `src/system/system_main.py`. The Python provider
+is a read-only, GTK-independent component in the existing core package. Python is
+already mandatory for the CLI, history and workload providers; no second GUI or
+mandatory monitoring daemon is introduced. The new provider supplements rather than
+replaces the existing fast Vala performance sampling and process-specific inspector.
+
+| Design | Participants and rationale |
+|---|---|
+| Adapter | `connections`, `performance` and `accelerators` translate kernel and optional vendor records to explicit metric rows or socket observations. Unsupported counters remain absent or null. No upstream API types leak into presentation. |
+| Composition | `system_main.collect` selects the requested read-only observation, owns its budget and produces the stable protocol. The CLI owns formatting; GTK owns its bounded rows and selected report. |
+| Framework lifecycle | GTK map/unmap and signal handlers own request cancellation and visibility. A generation token rejects superseded results. No parallel global event bus or speculative Strategy hierarchy is added. |
+
+The helper uses fixed procfs/sysfs roots, bounded reads, a monotonic collection budget
+and a hard alarm. It never enters network namespaces or changes system configuration.
+Socket owners are joined by namespace and inode, validating process start ticks before
+publishing the result; socket-table/descriptor races remain possible. Local filesystem
+capacity is checked using a pinned descriptor and matching mount ID. Optional vendor
+queries use fixed read-only arguments with bounded output, a deadline and child cleanup.
+The GTK page cancels its child when hidden or superseded. No existing persisted schema,
+core history database, process-action authorization path or desktop package ABI is changed.
+See [system observation contracts](server-system-observations.md) and the fixture tests.
+
+## Workload accounting and management (0.14.0)
+
+The desktop Workloads page and headless CLI use the same installed Python workload
+provider (`src/workloads/workloads_main.py`). It adapts the cgroup v2 filesystem and
+systemd's command interface to the existing versioned snapshot envelope. Python is
+used at this process boundary for descriptor-relative filesystem traversal, strict
+input validation and JSON compatibility; the existing Vala process models are not
+duplicated. See [workload management](server-workloads.md) for ownership, permission,
+performance and failure contracts.
+
+
+## Shared monitoring and headless boundaries (0.13.0)
+
+The [server foundation](server-foundation.md) documents the application-owned
+`SnapshotCoordinator`, read-only published observations, independent collection
+locks, CLI JSON protocol, optional private system snapshot service and package
+ownership. The desktop and headless executable share the same GTK-independent
+source list. The existing desktop lifecycle remains intact; the system snapshot
+service does not replace or elevate personal history collection.
+
 ## Application and process-management boundaries
 
 `main()` delegates to `Processes.Application`, which owns the GApplication lifecycle.
@@ -8,7 +53,7 @@ owns the injected `GLib.Settings` object and navigates the XML-defined stack.
 `GtkStackSidebar` uses the actual stack selection model. The default-page dropdown
 derives its choices from the same stack. Existing settings keys and IDs are preserved.
 
-The window creates `ProcessPage`, which owns the sampling lifecycle and action dialogs.
+The window creates `ProcessPage`, which owns demand, publication lifecycle and action dialogs. Shared collection is owned by `SnapshotCoordinator`.
 `ProcfsReader` owns the procfs access and `ApplicationCatalog`; neither depends on GTK.
 `ProcessIdentity` and `ProcessRecord` retain their original contracts. `ProcessSample`
 adds measured counters, metadata and explicit unavailable states. `ProcessSnapshot`
@@ -40,8 +85,7 @@ arbitrary commands, no shell interpretation and no root GUI.
 - Hierarchy rejects parents observed later than children; equal start times require
   lower parent PIDs as a conservative tie-break. Sorting is sibling-local and iterative.
   Search/scope filters apply to actual processes; unmatched parents are not displayed.
-- The sampler runs at a two-second interval only while the page is mapped. One worker
-  can run at a time. Cancellation is checked between PIDs; procfs and NSS reads are
+- The sampler runs at a two-second interval only while the page is mapped. One worker per page can run at a time; process-family collection is serialized and fresh observations shared by the coordinator. Cancellation is checked between PIDs; procfs and NSS reads are
   synchronous on that worker and may finish before cancellation can take effect.
   Desktop entry and UID caches are scoped to the reader lifetime. Published snapshots
   are no longer mutated by the worker. A scan generation prevents stale publication.
@@ -766,3 +810,259 @@ avoided without a verified native baseline.
 - The existing GTK and GLib signal/lifecycle contracts handle shortcut recording
   and the visible Threads refresh. These are idiomatic framework observers rather
   than additional GoF object hierarchies. Existing compatibility names are retained.
+
+### Server Priority 4: persistent host history
+
+The optional personal and system monitor services share the CLI snapshot loop and
+existing native resource collectors. `src/system/history_monitor.py` adapts scalar
+observations to `system_history.py`, the bounded SQLite persistence facade, and
+`health.py`, the rule evaluator. The GTK-independent `system_main.py` provides
+read-only history/event/diagnostic queries for both clients. See
+[system history architecture and limits](server-history.md). The service retains
+private data only; it cannot perform privileged management and has no listener.
+
+### Server Priority 5: local runtime administration
+
+See [local service and runtime administration](server-runtime-administration.md)
+for the shared helper boundary, optional runtime adapters, optimistic identity
+checks, permission and operation contracts, and bounded collection semantics.
+
+### Server Priority 6: terminal and table presentation
+
+`src/cli/terminal_monitor.py` composes the existing CLI snapshot collector,
+selection/filter and unit-formatting functions. This is an idiomatic presentation
+adapter, not a new monitoring backend or an additional service. The CLI owns
+backend path selection and the worker owns one cancellable subprocess; only the
+terminal thread touches curses. The terminal restores process selections by the
+observed PID/start-tick pair and freezes the explicit action target when asking
+for confirmation. The backend independently validates the lifetime. The terminal
+keeps a sorted row cache keyed by observation and presentation state. It never
+changes the versioned raw JSON or CSV units. The added `kernel_thread` boolean is
+an additive snapshot field, derived from PF_KTHREAD, not from executable names.
+
+The GTK administrative visibility menus compose the existing `ColumnLayout`
+with native GObject property binding (Observer idiom). GTK owns the widgets and
+bindings; the page owns the layout and existing unmap save operation. Stable
+column indexes and schema keys are unchanged. The core `ProcessViewModel`
+continues to be GTK-independent and defines stable consumer/advanced sort keys.
+Structured property tables reuse `InspectionTable` and preserve original report
+values. No extra pattern hierarchy, remote listener or privilege boundary is
+introduced. See [terminal management](server-terminal-management.md) and
+[qualification](server-priority-6-qualification.md).
+
+### Server Priority 7 — lifetime-keyed presentation and collection budgets
+
+`ProcessViewModel.reconcile_flat` retains real `ProcessRow` instances by PID and
+start ticks. Matching nodes receive the newly published immutable sample, then
+emit the GObject `refreshed` signal on the GTK context. The GTK factory subscribes
+only while a cell is bound and disconnects on unbind; weak references avoid a
+row-to-widget lifetime cycle. This is the native Observer pattern: the source is
+the presentation row, subscribers are bound column cells, and `ProcessTable`
+owns the flat store. Structural changes splice the changed middle only, leaving
+matching prefix/suffix rows intact. Grouped trees still rebuild; the transient
+sorted flat view is also still constructed each refresh. No user selection or
+process action is keyed by PID alone. Samples are not mutated after publication.
+
+`ApplicationCatalog` memoizes resolved ancestor chains for one observation,
+including negative results, preserving same-UID and parent-lifetime checks. Its
+UID name cache is bounded; no persistent identity or command metadata is reused
+across lifetimes. Package resolution deduplicates executable paths before the
+existing bounded batch, retaining namespace/executable revalidation. The
+sampler counts numeric candidates and surfaces descriptor-budget limits instead
+of claiming full graphics coverage. The desktop timer, terminal worker and host
+monitor leave additional idle time after expensive collection; no extra worker
+or privilege boundary is introduced. The terminal caches sorted presentation
+only within an observation. No custom pattern framework is required.
+
+## Scalable collection extensions (0.20.0)
+
+See [scalable collection qualification](scalable-collection-qualification.md).
+Private optional same-context CLI/TUI snapshot reuse extends the current
+in-process coordinator without introducing a privileged daemon. History owns
+its durable cursor state in the same transaction as observations. Workload and
+unit providers expose live continuation, not a stable remote cursor service.
+Grouped row reconciliation extends the existing GObject Observer mechanism;
+GTK child-store identity is retained only while the expandability contract holds.
+
+## Historical monitoring and health completion (0.21.0)
+
+The existing snapshot protocol adds availability and boot observations and exact
+series filtering. SQLite uses the existing samples, events and metadata tables: the
+heartbeat and uptime are distinct numeric series, boot/gap/classified warnings are
+events, and journal progress and rule fingerprints commit with the sample. No schema
+migration or new privileged service is required. Historical charts own a bounded
+selected-series presentation and do not modify the collectors or resource values.
+The personal rule editor submits bounded JSON to the same validation contract used
+by the monitor; a same-directory atomic replacement avoids partial writes. The
+notification reader is a separate dormant presentation component owned by the
+existing desktop monitor. It observes committed personal events using the existing
+background and resource-notification preferences and leaves legacy CPU/pressure
+notifications with their existing owner. These responsibilities require no new
+speculative GoF patterns or external service dependencies.
+
+
+## Workload, runtime and terminal management (0.22.0)
+
+The workload summary is an immutable page projection; the page owns the JSON
+inventory and selection and virtualizes summary rows. Navigation uses observed
+service control groups and mutations retain exact lifetime guards. The terminal
+presentation adapter converts a fixed action grammar into existing provider
+argument vectors; it never executes shell text. The diagnostic helper retains
+its GTK text protocol and adds an opt-in versioned JSON envelope. Runtime
+identity and accounting remain separate; namespace and host cgroup counters do
+not imply exclusive ownership. Existing Observer and adapter boundaries remain;
+no new pattern hierarchy or mandatory dependency is introduced.
+
+
+## Advanced resource accounting (0.23.0)
+
+The Advanced System observation facade dispatches on-demand exit records, PSS
+aggregation and fixed hardware-counter queries to `advanced_accounting.py`.
+These are independent read-only observations, not new always-on collectors.
+The Linux v3 accounting decoder validates record length, version and endian
+marker before interpreting a bounded root-owned file. PSS rows carry UID and
+coverage, with lifetime checks surrounding `smaps_rollup`; they do not replace
+existing fast RSS monitoring. The optional perf adapter uses fixed arguments,
+a bounded duration and explicit running-coverage metadata. The existing vendor
+adapter adds read-only NVLink status by GPU UUID. Status and nominal link speed
+are not measured traffic throughput.
+
+The native scheduling adapter extends the existing thread-group operation
+path to normal, batch and idle policies and refuses real-time targets. No new
+privileged helper or pattern abstraction is required. The optional BCC provider
+extends its lifetime key with UID and validates matching credentials before
+publishing private per-UID snapshots. A shared/exclusive collector lock prevents
+manual per-UID mode and managed all-UID mode from overlapping. The service has
+explicit administrator opt-in and retains the existing payload snapshot format;
+no public aggregate or network endpoint is introduced.
+
+Explicit direct-startup markers may now qualify within a current user's app
+scope as well as the graphical session scope. Separate provenance makes the
+weaker session attribution visible. Unmarked startup and readiness are not
+inferred. See `advanced-accounting-qualification.md` for scope and test evidence.
+
+
+## Accounting reliability (0.24.0)
+
+The exit-history store consumes trusted accounting files through a checkpointed
+reader. Its independent SQLite transaction retains record data and offsets
+atomically; it deliberately does not merge cumulative exit counters with
+sampled application deltas. The optional user timer invokes the same CLI path
+and operates with existing filesystem permissions. The system history writer
+keeps a bounded latest observation per series and evaluates visible health
+observations separately from the retained rotating history page. No missing
+measurement is treated as zero or evidence of continuous resource availability.
+The personal process collector pages eligible UID lifetimes and pairs samples
+before rotating. The socket provider validates matching credentials and operation
+direction on return, removes pending entries at thread exit and rotates its
+provider generation on detected losses. Only previously validated counters may
+be retained briefly after a process disappears. See the current qualification
+report for remaining limitations.
+
+
+## Large-server collection and runtime monitoring (0.25.0)
+
+The observation facade retains the existing JSON envelope and adds optional
+`next_after` metadata for sockets, namespaces, runtime targets and PSS PID
+pages. Continuation is live, not a frozen server snapshot. The runtime adapter
+centralizes exact local endpoint selection and post-measurement identity
+validation. Targeted PSS groups are projections of visible process identity and
+unified cgroups; no new persistent process cache is introduced. Runtime history
+is an opt-in projection of verified runtime execution and pinned cgroup
+identities into the existing SQLite series store, with bounded rate derivation.
+Namespace traffic is explicitly shared rather than attributed exclusively.
+The GTK Performance cache adapter reuses the existing CLI same-owner,
+credential and namespace validation contract. Cached measurements are
+presentation-only; the live coordinator owns raw counter baselines and actions.
+The desktop uses the existing settings and worker/cancellation mechanisms,
+not a second observer or a new privileged daemon. The adapter is an idiomatic
+protocol adapter; no speculative GoF hierarchy or new dependency was added.
+
+
+## Interface and feature consistency (0.26.0)
+
+The workload presentation builds an observed-page tree from canonical paths,
+retaining expansion and selection by path and cgroup identity. `WorkloadSummary`
+owns observed child rows; GtkTreeListModel and GtkTreeExpander present that
+hierarchy. No synthetic parent receives an administrative identity. Sibling
+sorting does not change the query's page boundaries. This is a concrete tree
+presentation over the existing domain contract, not a speculative Composite API.
+
+`HistoryChart` retains a bounded set of exact resource/lifetime/metric/unit series
+from the already returned history page. Equal source units and resolutions share
+one axis, line patterns distinguish series without hard-coded theme colors, and
+gaps remain disconnected. The existing exact single-series query is unchanged.
+`HealthRuleEditor` stages typed edits in the existing personal JSON draft, preserving
+all other configuration fields and rejecting edits against a changed draft. It
+uses GTK signals and the existing shared validator and atomic save operation;
+no alternative configuration store or privileges are introduced.
+
+`HistoryNotifications` is the shared delivery boundary for live desktop notices
+and newly retained events. Existing live preferences and persistent rule policy
+remain distinct. Overlapping default notifications are suppressed only while a
+matching live notice is present. The terminal's existing provider adapter adds
+views without changing original view indexes or management request grammar.
+Property-section reads bind to the original selected lifetime and cancel
+superseded requests. The fixed perf adapter validates its target and uses the
+existing observation protocol; it does not execute user-supplied commands.
+No new pattern hierarchy or dependency is needed.
+
+## Correctness and reliability closure (0.27.0)
+
+Network inventory selects the smallest bounded page from streamed protocol
+records, preserving the existing sorted continuation contract. An interrupted
+unordered scan cannot establish a safe next cursor; no partial namespace page
+is returned in that case. Discovery and owner limits remain independent.
+
+Runtime counter continuity is component-specific. The existing private history
+rotation metadata retains bounded device/interface baselines alongside the
+committed cycle, without changing database schema or public history metric
+names. Disk identity evidence includes the kernel disk sequence and sysfs
+identity. Network interface identity is collected only in the caller's verified
+namespace. Raw cumulative observations remain distinct from rates; unidentified,
+changed or reset components cannot produce new rate observations.
+
+The persistent notification reader reconciles a stable summary notification
+against the complete retained active-state set, independent of the newest event
+page. The backend groups exact rule/resource/lifetime keys and returns a compact
+fingerprint and count. Counter increases and kernel observations remain separate
+informational notifications. Recovery candidates are selected from the current
+applicable service rules, not a fixed default rule ID. The existing shared
+notification delivery boundary and private database authorization remain intact.
+
+Application history may charge a validated payload delta for a departed PID to
+its previously observed application identity, only when the exact old lifetime
+is present in both payload observations and the PID is observed absent rather
+than merely off-page. No CPU, runtime, memory or energy usage is extrapolated.
+No new GoF participants, mandatory dependencies or privileged operations are
+introduced. See `reliability-closure-qualification.md` for scope and evidence.
+
+
+## Final interface closure (0.28.0)
+
+The observation page stages exact series identities independently of its current
+inventory. Comparison retrieval uses the existing private database connection
+and one read transaction with a bounded independent allocation per selected
+series. Only compatible source units and a common tier are compared. The
+HistoryChart retains its existing rendering and missing-bucket semantics. The
+terminal uses fixed target grammar and query revisions to reject superseded
+asynchronous reads; it shares the existing provider authorization rather than
+adding management pathways. Targeted workload health is a bounded pre-rotation
+observation using the existing paired cgroup provider. Optional UID PSS history
+shares the monitor cycle and metadata transaction; incomplete totals are omitted
+rather than joined across unrelated pages. No new database schema, privilege,
+mandatory dependency, or speculative design-pattern layer is introduced.
+
+## Production qualification closure (0.29.0)
+
+Feature interfaces and runtime ownership remain unchanged. Source qualification
+coordinates existing checks and captures evidence; it is not a runtime service
+or a new facade over monitoring providers. Package validation uses the trusted
+release templates as the authority for expected unit directives. ISO staging
+validates a private temporary copy before an atomic non-replacing publication.
+These are direct, cohesive release-tool operations; no additional GoF pattern
+participants are warranted. The existing provider adapters, command facade and
+GObject signals retain their contracts and lifecycle owners. The optional
+loopback qualification harness uses the existing private payload reader and
+requires administrator-controlled attachment independently of the test. See
+`production-qualification.md` for executed evidence and blocked target gates.

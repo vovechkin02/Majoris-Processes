@@ -9,6 +9,10 @@ namespace Processes {
         public int64 completed_real_us { get; set; }
         /** Monotonic time paired with the completed realtime sample. */
         public int64 completed_mono_us { get; set; }
+        /** Numeric PID entries encountered, including inaccessible or exited lifetimes. */
+        public uint candidates { get; set; }
+        /** True when the scan encountered a descriptor collection limit. */
+        public bool graphics_limited { get; set; }
         /** Aggregate CPU ticks across all logical CPUs, excluding guest double counting. */
         public uint64 host_ticks { get; set; }
         /** Number of logical processor records in the same host sample. */

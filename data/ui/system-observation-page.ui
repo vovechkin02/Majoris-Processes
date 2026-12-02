@@ -1,0 +1,275 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+    <template class="ProcessesSystemObservationPage" parent="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">8</property>
+        <property name="margin-start">8</property>
+        <property name="margin-end">8</property>
+        <property name="margin-top">8</property>
+        <property name="margin-bottom">8</property>
+        <child>
+            <object class="GtkBox">
+                <property name="spacing">8</property>
+                <child>
+                    <object class="GtkDropDown" id="provider">
+                        <property name="model">
+                            <object class="GtkStringList"><items>
+                                <item>Network Connections</item>
+                                <item>Network Namespaces</item>
+                                <item>Network Protocols</item>
+                                <item>NUMA and Memory</item>
+                                <item>Storage and Inodes</item>
+                                <item>Accelerator Health</item>
+                                <item>System History</item>
+                                <item>System Events</item>
+                                <item>System Diagnostics</item>
+                                <item>Service Health and Accounting</item>
+                                <item>Systemd Timers</item>
+                                <item>Pending Systemd Jobs</item>
+                                <item>Containers and Virtual Machines</item>
+                                <item>Monitoring Availability</item>
+                                <item>Boot Diagnostics</item>
+                                <item>Personal Health Rules</item>
+                                <item>Completed Processes</item>
+                                <item>Proportional Memory</item>
+                                <item>Hardware Performance Counters</item>
+                                <item>Retained Completed Processes</item>
+                                <item>Latest Retained Measurements</item>
+                            </items></object>
+                        </property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkSearchEntry" id="search">
+                        <property name="hexpand">true</property>
+                        <property name="placeholder-text">Search observations</property>
+                    </object>
+                </child>
+                <child><object class="GtkButton" id="manage_button">
+                    <property name="label">Manage</property>
+                    <property name="sensitive">false</property>
+                </object></child>
+                <child><object class="GtkButton" id="refresh_button">
+                    <property name="label">Refresh</property>
+                </object></child>
+                <child><object class="GtkButton" id="cancel_button">
+                    <property name="label">Cancel</property>
+                    <property name="sensitive">false</property>
+                </object></child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkBox" id="page_controls">
+                <property name="spacing">8</property>
+                <child><object class="GtkButton" id="first_page">
+                    <property name="label">First page</property>
+                    <property name="sensitive">false</property>
+                </object></child>
+                <child><object class="GtkButton" id="next_page">
+                    <property name="label">Next page</property>
+                    <property name="sensitive">false</property>
+                </object></child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkBox">
+                <property name="spacing">8</property>
+                <child><object class="GtkCheckButton" id="listening">
+                    <property name="label">Listening and bound sockets</property>
+                </object></child>
+                <child><object class="GtkCheckButton" id="namespaces">
+                    <property name="label">All visible namespaces</property>
+                </object></child>
+                <child><object class="GtkCheckButton" id="runtime_queries">
+                    <property name="label">Query optional local runtimes</property>
+                </object></child>
+                <child><object class="GtkCheckButton" id="user_manager">
+                    <property name="label">Current user manager</property>
+                </object></child>
+                <child><object class="GtkCheckButton" id="vendor">
+                    <property name="label">Query optional NVIDIA compute telemetry</property>
+                </object></child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkBox" id="target_controls">
+                <property name="spacing">8</property>
+                <child><object class="GtkEntry" id="namespace_target">
+                    <property name="placeholder-text">Exact namespace (net:[ID])</property>
+                    <property name="hexpand">true</property>
+                </object></child>
+                <child><object class="GtkDropDown" id="runtime_target">
+                    <property name="model"><object class="GtkStringList"><items>
+                        <item>All runtimes</item><item>Docker</item><item>Rootless Docker</item>
+                        <item>Podman</item><item>Libvirt system</item><item>Libvirt session</item>
+                        <item>Systemd-nspawn</item><item>Containerd</item>
+                    </items></object></property>
+                </object></child>
+                <child><object class="GtkDropDown" id="pss_group">
+                    <property name="model"><object class="GtkStringList"><items>
+                        <item>By UID</item><item>By workload</item><item>By service</item>
+                        <item>By application scope</item>
+                    </items></object></property>
+                </object></child>
+                <child><object class="GtkEntry" id="pss_uid">
+                    <property name="placeholder-text">UID (optional)</property>
+                    <property name="width-chars">12</property>
+                    <property name="input-purpose">digits</property>
+                </object></child>
+                <child><object class="GtkDropDown" id="perf_scope">
+                    <property name="model"><object class="GtkStringList"><items>
+                        <item>Whole host</item><item>Process lifetime</item>
+                        <item>Logical CPU</item><item>Cgroup</item>
+                    </items></object></property>
+                </object></child>
+                <child><object class="GtkEntry" id="perf_target">
+                    <property name="hexpand">true</property>
+                    <property name="placeholder-text">Target</property>
+                </object></child>
+                <child><object class="GtkEntry" id="perf_ticks">
+                    <property name="placeholder-text">Observed start ticks</property>
+                    <property name="width-chars">16</property>
+                </object></child>
+                <child><object class="GtkEntry" id="pss_cgroup">
+                    <property name="placeholder-text">Cgroup path (optional)</property>
+                    <property name="hexpand">true</property>
+                </object></child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkBox" id="history_controls">
+                <property name="spacing">8</property>
+                <child><object class="GtkDropDown" id="history_scope">
+                    <property name="model"><object class="GtkStringList"><items>
+                        <item>Personal history</item><item>System history (restricted)</item>
+                    </items></object></property>
+                </object></child>
+                <child><object class="GtkDropDown" id="history_period">
+                    <property name="model"><object class="GtkStringList"><items>
+                        <item>Last hour</item><item>Last 24 hours</item><item>Last 7 days</item>
+                        <item>Last 90 days</item><item>Last 365 days</item>
+                    </items></object></property><property name="selected">1</property>
+                </object></child>
+                <child><object class="GtkDropDown" id="history_resolution">
+                    <property name="model"><object class="GtkStringList"><items>
+                        <item>5-second buckets</item><item>1-minute buckets</item>
+                        <item>15-minute buckets</item><item>Hourly buckets</item>
+                    </items></object></property><property name="selected">1</property>
+                </object></child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkBox" id="chart_controls">
+                <property name="orientation">vertical</property>
+                <property name="spacing">4</property>
+                <property name="visible">false</property>
+                <child><object class="GtkLabel" id="history_label">
+                    <property name="xalign">0</property>
+                    <property name="wrap">true</property>
+                </object></child>
+                <child><object class="GtkBox">
+                    <property name="spacing">8</property>
+                    <child><object class="GtkButton" id="plot_series">
+                        <property name="label">Plot selected series</property>
+                        <property name="sensitive">false</property>
+                    </object></child>
+                    <child><object class="GtkCheckButton" id="compare_series">
+                        <property name="label">Compare visible series</property>
+                        <property name="tooltip-text">Up to four series with the selected source unit and resolution</property>
+                    </object></child>
+                    <child><object class="GtkButton" id="all_series">
+                        <property name="label">All series</property>
+                        <property name="sensitive">false</property>
+                    </object></child>
+                </object></child>
+                <child><object class="GtkBox">
+                    <property name="spacing">8</property>
+                    <child><object class="GtkButton" id="pin_series">
+                        <property name="label">Add selected series</property>
+                        <property name="sensitive">false</property>
+                    </object></child>
+                    <child><object class="GtkButton" id="plot_pins">
+                        <property name="label">Plot comparison</property>
+                        <property name="sensitive">false</property>
+                    </object></child>
+                    <child><object class="GtkButton" id="clear_pins">
+                        <property name="label">Clear comparison</property>
+                        <property name="sensitive">false</property>
+                    </object></child>
+                </object></child>
+                <child><object class="GtkLabel" id="pinned_label">
+                    <property name="label">No comparison series selected.</property>
+                    <property name="lines">4</property>
+                    <property name="ellipsize">end</property>
+                    <property name="xalign">0</property>
+                    <property name="wrap">true</property>
+                    <property name="selectable">true</property>
+                </object></child>
+                <child><object class="GtkDrawingArea" id="history_plot">
+                    <property name="content-height">144</property>
+                    <property name="hexpand">true</property>
+                </object></child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkBox" id="health_editor">
+                <property name="orientation">vertical</property>
+                <property name="spacing">8</property>
+                <property name="visible">false</property>
+                <child><object class="GtkLabel">
+                    <property name="label">Edit individual personal rules above the JSON draft; advanced retention and collection settings remain editable in JSON. Set collection.kernel_events to true to record visible classified kernel warnings. System settings remain administrator-managed.</property>
+                    <property name="wrap">true</property>
+                    <property name="xalign">0</property>
+                </object></child>
+                <child><object class="GtkBox" id="rule_host">
+                    <property name="orientation">vertical</property>
+                </object></child>
+                <child><object class="GtkExpander">
+                    <property name="label">Advanced JSON draft</property>
+                    <child><object class="GtkScrolledWindow">
+                        <property name="min-content-height">120</property>
+                        <child><object class="GtkTextView" id="health_text">
+                            <property name="monospace">true</property>
+                            <property name="wrap-mode">word-char</property>
+                        </object></child>
+                    </object></child>
+                </object></child>
+                <child><object class="GtkButton" id="save_health">
+                    <property name="label">Validate and Save Personal Rules</property>
+                    <property name="halign">end</property>
+                    <property name="sensitive">false</property>
+                </object></child>
+            </object>
+        </child>
+        <child><object class="GtkCheckButton" id="journal">
+            <property name="label">Include visible kernel warning summary</property>
+        </object></child>
+        <child>
+            <object class="GtkScrolledWindow" id="observation_scroll">
+                <property name="vexpand">true</property>
+                <property name="has-frame">true</property>
+                <child><object class="GtkColumnView" id="table">
+                    <property name="show-column-separators">true</property>
+                </object></child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkExpander">
+                <property name="label">Selected observation details</property>
+                <child><object class="GtkScrolledWindow">
+                    <property name="min-content-height">128</property>
+                    <child><object class="GtkTextView" id="detail">
+                        <property name="editable">false</property>
+                        <property name="cursor-visible">false</property>
+                        <property name="monospace">true</property>
+                        <property name="wrap-mode">word-char</property>
+                    </object></child>
+                </object></child>
+            </object>
+        </child>
+        <child><object class="GtkLabel" id="status">
+            <property name="wrap">true</property>
+            <property name="xalign">0</property>
+        </object></child>
+    </template>
+</interface>

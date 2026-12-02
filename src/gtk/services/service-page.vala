@@ -6,6 +6,11 @@ namespace Processes {
         private const uint REFRESH_SECONDS = 5;
         /** Navigates to the associated process only with an observed lifetime. */
         public signal void inspect_requested (ProcessIdentity identity);
+        /** Navigates to an observed control group in the matching manager. */
+        public signal void workload_requested (string path, bool user);
+        /** Opens the selected workload. */
+        [GtkChild]
+        private unowned Gtk.Button workload_button;
         /** Selects system or current-user manager. */
         [GtkChild]
         private unowned Gtk.DropDown scope;
@@ -24,6 +29,9 @@ namespace Processes {
         /** Presents the live service rows. */
         [GtkChild]
         private unowned Gtk.ColumnView service_view;
+        /** Controls the visibility of optional administrative columns. */
+        [GtkChild]
+        private unowned Gtk.MenuButton columns_button;
         /** Refreshes the currently selected manager. */
         [GtkChild]
         private unowned Gtk.Button refresh_button;
@@ -48,12 +56,18 @@ namespace Processes {
         private ServiceSnapshot? snapshot;
         /** Pending explicit navigation target, consumed after the matching manager refresh. */
         private ServiceRecord? focus_target;
+        /** Pending read-only workload navigation, verified against the next snapshot. */
+        private string workload_target = "";
+        /** Pending exact cgroup path. */
+        private string workload_path = "";
         /** Single in-flight collection request. */
         private Cancellable? scan_request;
         /** Invalidates results when the user changes manager or hides the page. */
         private uint generation;
         /** Periodic refresh source, removed on unmap. */
         private uint timer_id;
+        /** Earliest scheduled collection following a slow observation. */
+        private int64 next_automatic_us;
         /** Prevents overlapping confirmations or manager operations. */
         private bool action_busy;
         /** Retains the latest action result across periodic refreshes. */
@@ -63,6 +77,7 @@ namespace Processes {
         public ServicePage () {
             Object ();
             table = new ServiceTable (service_view);
+            table.configure_columns (columns_button);
             scope.notify["selected"].connect (change_scope);
             type_filter.notify["selected"].connect (rebuild);
             sort_column.notify["selected"].connect (rebuild);
@@ -88,6 +103,12 @@ namespace Processes {
                     inspect_requested (identity);
                 }
             });
+            workload_button.clicked.connect (() => {
+                var record = table.selected ();
+                if (record != null && record.control_group.has_prefix ("/") && record.control_group != "/") {
+                    workload_requested (record.control_group, record.user_scope);
+                }
+            });
             apply_button.clicked.connect (confirm_action);
             ((Gtk.SingleSelection) service_view.model).notify["selected-item"].connect (update_controls);
             operation.notify["selected"].connect (update_controls);
@@ -103,7 +124,23 @@ namespace Processes {
             scope.selected = record.user_scope ? 1 : 0;
             type_filter.selected = 0;
             search.text = record.name;
+            workload_target = workload_path = "";
             focus_target = record;
+            rebuild ();
+            refresh ();
+        }
+
+        /** Filters the chosen manager to an observed workload name without authorizing actions. */
+        public void focus_workload (string unit, string path, bool user) {
+            if (action_busy) {
+                return;
+            }
+            scope.selected = user ? 1 : 0;
+            type_filter.selected = 0;
+            search.text = unit;
+            focus_target = null;
+            workload_target = unit;
+            workload_path = path;
             rebuild ();
             refresh ();
         }
@@ -115,7 +152,9 @@ namespace Processes {
             refresh ();
             if (timer_id == 0) {
                 timer_id = Timeout.add_seconds (REFRESH_SECONDS, () => {
-                    refresh ();
+                    if (get_monotonic_time () >= next_automatic_us) {
+                        refresh ();
+                    }
                     return Source.CONTINUE;
                 });
             }
@@ -126,6 +165,7 @@ namespace Processes {
             table.save_layout ();
             generation++;
             focus_target = null;
+            workload_target = workload_path = "";
             if (timer_id != 0) {
                 Source.remove (timer_id);
                 timer_id = 0;
@@ -152,6 +192,7 @@ namespace Processes {
             if (!get_mapped () || scan_request != null || action_busy) {
                 return;
             }
+            int64 started_us = get_monotonic_time ();
             var request = new Cancellable ();
             scan_request = request;
             uint requested_generation = generation;
@@ -170,6 +211,8 @@ namespace Processes {
                 }
                 Idle.add (() => {
                     scan_request = null;
+                    next_automatic_us = get_monotonic_time () + int64.min (30000000,
+                        2 * (get_monotonic_time () - started_us));
                     if (requested_generation == generation && !request.is_cancelled () &&
                         get_mapped ()) {
                         snapshot = result;
@@ -196,6 +239,12 @@ namespace Processes {
         private void rebuild () {
             table.replace (snapshot, search.text, type_filter.selected, sort_column.selected,
                 descending.active);
+            if (snapshot != null && workload_target != "") {
+                var record = snapshot.records.lookup (workload_target);
+                if (record != null && record.control_group == workload_path && table.focus (record)) {
+                    workload_target = workload_path = "";
+                }
+            }
             if (focus_target != null && table.focus (focus_target)) {
                 focus_target = null;
             }
@@ -206,6 +255,8 @@ namespace Processes {
         private void update_controls () {
             var selected = table.selected ();
             properties_button.sensitive = selected != null;
+            workload_button.sensitive = selected != null && selected.control_group.has_prefix ("/") &&
+                selected.control_group != "/";
             process_button.sensitive = selected != null && selected.identity != null;
             apply_button.sensitive = selected != null && !action_busy && operation.selected < 7;
             scope.sensitive = !action_busy;

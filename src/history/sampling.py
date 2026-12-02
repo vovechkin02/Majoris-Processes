@@ -15,6 +15,7 @@ from scope_accounting import (ScopeObservation, collect_scopes, generated_startu
                               scope_for_path, unit_for_path)
 
 MAX_PROCESSES = 8192
+MAX_PID_DISCOVERY = 262144
 MAX_FDS_PER_PROCESS = 128
 MAX_FDS_TOTAL = 4096
 MAX_TEXT = 65536
@@ -57,6 +58,9 @@ class Snapshot:
     payload: PayloadSnapshot | None = None
     wall_us: int = 0
     nvml: dict[tuple[str, int], dict] = field(default_factory=dict)
+    next_pid: int = 0
+    coverage_limited: bool = False
+    completed_payload: set[tuple[int, int]] = field(default_factory=set)
 
 
 @dataclass
@@ -219,8 +223,49 @@ def package_energy(root: Path) -> dict[str, tuple[int, int]]:
     return result
 
 
+def owned_candidates(root: Path, uid: int) -> tuple[list[int], bool]:
+    """Apply the expensive sample budget only to eligible UID lifetimes."""
+    candidates = []
+    count = 0
+    with os.scandir(root) as entries:
+        for entry in entries:
+            if not entry.name.isascii() or not entry.name.isdecimal():
+                continue
+            if count >= MAX_PID_DISCOVERY:
+                return sorted(candidates), True
+            count += 1
+            pid = int(entry.name)
+            if pid == os.getpid():
+                continue
+            # Procfs directories owned by other UIDs cannot be ordinary same-UID
+            # processes. Read status for exact credential validation after this filter.
+            try:
+                if root == Path('/proc') and entry.stat(follow_symlinks=False).st_uid != uid:
+                    continue
+            except OSError:
+                continue
+            status = fields(text(Path(entry.path) / 'status'))
+            if status.get('Uid', '').split() == [str(uid)] * 4:
+                candidates.append(pid)
+    return sorted(candidates), False
+
+
+def completed_payload_lifetimes(root: Path, payload: PayloadSnapshot | None) -> set:
+    """Identify retained provider lifetimes whose PID is absent, not merely off-page."""
+    completed = set()
+    if payload is not None:
+        for pid, start in payload.rows:
+            try:
+                (root / str(pid)).stat()
+            except FileNotFoundError:
+                completed.add((pid, start))
+            except OSError:
+                continue
+    return completed
+
+
 def sample(root: Path = Path("/proc"), power: Path = Path("/sys/class/powercap"),
-           uid: int | None = None) -> Snapshot:
+           uid: int | None = None, after_pid: int = 0) -> Snapshot:
     """Collect a bounded snapshot without root, command lines or environment data."""
     started = time.monotonic()
     wall_us = time.time_ns() // 1000
@@ -228,19 +273,14 @@ def sample(root: Path = Path("/proc"), power: Path = Path("/sys/class/powercap")
     uid = os.getuid() if uid is None else uid
     processes = {}
     budget = [MAX_FDS_TOTAL]
-    with os.scandir(root) as entries:
-        count = 0
-        for entry in entries:
-            if not entry.name.isascii() or not entry.name.isdecimal():
-                continue
-            if int(entry.name) == os.getpid():
-                continue
-            count += 1
-            if count > MAX_PROCESSES:
-                break
-            row = read_process(Path(entry.path), uid, budget)
-            if row is not None:
-                processes[row.pid] = row
+    candidates, limited = owned_candidates(root, uid)
+    tail = [pid for pid in candidates if pid > after_pid]
+    page = (tail or candidates)[:MAX_PROCESSES]
+    next_pid = page[-1] if page and len(tail or candidates) > len(page) else 0
+    for pid in page:
+        row = read_process(root / str(pid), uid, budget)
+        if row is not None:
+            processes[row.pid] = row
     cpu = text(root / "stat").splitlines()
     busy = None
     if cpu and cpu[0].startswith("cpu "):
@@ -259,19 +299,22 @@ def sample(root: Path = Path("/proc"), power: Path = Path("/sys/class/powercap")
             session_id, login = session
             # A finished generated unit may still retain its accounting in the manager.
             generated = collect_scopes(generated_startup_units(), uid, startup_only=True)
-            candidates = {**scopes, **generated}
+            startup_candidates = {**scopes, **generated}
             now_us = time.monotonic_ns() // 1000
             boot = text(root / "sys/kernel/random/boot_id").strip()
-            startups = startup_observations(candidates, boot, login, now_us)
+            startups = startup_observations(startup_candidates, boot, login, now_us)
             direct = collect_direct(processes, boot, login, now_us,
                                     time.clock_gettime_ns(time.CLOCK_BOOTTIME) // 1000,
                                     CLOCK_TICKS, uid, session_id)
             known_sources = {row.source for row in startups}
             startups.extend(row for row in direct if row.source not in known_sources)
+    payload = read_snapshot() if root == Path("/proc") else None
     return Snapshot(started, wall, processes, busy, package_energy(power), scopes, uid,
-                    battery, startups, read_snapshot() if root == Path("/proc") else None,
+                    battery, startups, payload,
                     wall_us, read_samples(wall_us - 30_000_000, wall_us)
-                    if root == Path("/proc") else {})
+                    if root == Path("/proc") else {}, next_pid,
+                    limited or len(candidates) > MAX_PROCESSES,
+                    completed_payload_lifetimes(root, payload))
 
 
 def delta(previous: int | None, current: int | None) -> int | None:
@@ -354,7 +397,8 @@ def account_network(previous: Snapshot, current: Snapshot, usage: dict[str, Usag
 def aggregate(previous: Snapshot, current: Snapshot) -> list[Usage]:
     """Account matched observations only; never backfill unseen lifetimes or gaps."""
     elapsed = current.monotonic - previous.monotonic
-    if not 0 < elapsed <= MAX_GAP_SECONDS or current.wall < previous.wall:
+    if (not 0 < elapsed <= MAX_GAP_SECONDS or current.wall < previous.wall or
+            previous.uid != current.uid):
         return []
     usage = {}
     resident = {}
@@ -383,6 +427,21 @@ def aggregate(previous: Snapshot, current: Snapshot) -> list[Usage]:
         item.rss_seconds = resident[key] * elapsed
         item.rss_duration = elapsed
         item.peak = resident[key]
+    # Retained payload records can outlive their process. Charge only the known
+    # previous app/lifetime and do not synthesize CPU, RSS, or execution time.
+    for pid, old in previous.processes.items():
+        if pid in current.processes or (pid, old.start) not in current.completed_payload:
+            continue
+        payload = interval(previous.payload, current.payload, pid, old.start)
+        if payload is None or payload == (0, 0):
+            continue
+        item = usage.get(old.app)
+        if item is None:
+            item = Usage(old.app, old.name)
+            usage[old.app] = item
+        item.last_seen = current.wall
+        item.payload_received = add_optional(item.payload_received, payload[0])
+        item.payload_sent = add_optional(item.payload_sent, payload[1])
     old_clients = client_index(previous)
     for key, (owners, lifetimes, amount) in client_index(current).items():
         if key not in old_clients or len(owners) != 1:
@@ -398,7 +457,8 @@ def aggregate(previous: Snapshot, current: Snapshot) -> list[Usage]:
     observed = sum(item.cpu * CLOCK_TICKS for item in usage.values())
     if busy and joules is not None and observed <= busy:
         for item in usage.values():
-            item.energy = joules * item.cpu * CLOCK_TICKS / busy
+            if item.runtime > 0:
+                item.energy = joules * item.cpu * CLOCK_TICKS / busy
     # NVML reports sampled utilization, not exact cumulative engine time.
     wall_gap = current.wall_us - previous.wall_us
     if previous.wall_us and abs(wall_gap - elapsed * 1e6) <= 250_000:

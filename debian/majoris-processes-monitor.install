@@ -1,0 +1,4 @@
+usr/lib/systemd/system/majoris-processes-system-monitor.service
+usr/lib/systemd/user/majoris-processes-personal-monitor.service
+usr/lib/systemd/user/majoris-processes-exit-history.service
+usr/lib/systemd/user/majoris-processes-exit-history.timer

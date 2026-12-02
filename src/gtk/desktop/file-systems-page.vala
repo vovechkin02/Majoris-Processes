@@ -5,6 +5,9 @@ namespace Processes {
         /** Table of mount identities and paths. */
         [GtkChild]
         private unowned Gtk.ColumnView mount_view;
+        /** Controls the visibility of optional administrative columns. */
+        [GtkChild]
+        private unowned Gtk.MenuButton columns_button;
         /** Toggles normally hidden pseudo and temporary mounts. */
         [GtkChild]
         private unowned Gtk.CheckButton show_hidden;
@@ -55,6 +58,7 @@ namespace Processes {
                 mount_view.append_column (column);
             }
             layout = new ColumnLayout (mount_view, this.settings, "mount-columns");
+            layout.configure_menu (columns_button);
             selection = new Gtk.SingleSelection (new ListStore (typeof (MountRecord)));
             selection.autoselect = false;
             selection.can_unselect = true;

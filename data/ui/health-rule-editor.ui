@@ -1,0 +1,178 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<interface>
+    <requires lib="gtk" version="4.0" />
+    <template class="ProcessesHealthRuleEditor" parent="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">8</property>
+        <child>
+            <object class="GtkBox">
+                <property name="spacing">8</property>
+                <child>
+                    <object class="GtkDropDown" id="rules">
+                        <property name="hexpand">true</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="reload_button">
+                        <property name="label">Reload Rule Form</property>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkBox">
+                <property name="spacing">8</property>
+                <child>
+                    <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="hexpand">true</property>
+                        <child>
+                            <object class="GtkLabel">
+                                <property name="label">Rule ID</property>
+                                <property name="xalign">0</property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkEntry" id="rule_id">
+                                <property name="width-chars">10</property>
+                                <property name="max-length">128</property>
+                            </object>
+                        </child>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="hexpand">true</property>
+                        <child>
+                            <object class="GtkLabel">
+                                <property name="label">Resource (literal or prefix*)</property>
+                                <property name="xalign">0</property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkEntry" id="resource">
+                                <property name="width-chars">10</property>
+                                <property name="max-length">128</property>
+                            </object>
+                        </child>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="hexpand">true</property>
+                        <child>
+                            <object class="GtkLabel">
+                                <property name="label">Metric (exact name)</property>
+                                <property name="xalign">0</property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkEntry" id="metric">
+                                <property name="width-chars">10</property>
+                                <property name="max-length">128</property>
+                            </object>
+                        </child>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkBox">
+                <property name="spacing">8</property>
+                <child>
+                    <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="hexpand">true</property>
+                        <child>
+                            <object class="GtkLabel">
+                                <property name="label">Threshold</property>
+                                <property name="xalign">0</property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkEntry" id="threshold">
+                                <property name="width-chars">10</property>
+                                <property name="max-length">128</property>
+                            </object>
+                        </child>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="hexpand">true</property>
+                        <child>
+                            <object class="GtkLabel">
+                                <property name="label">Recovery</property>
+                                <property name="xalign">0</property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkEntry" id="recovery">
+                                <property name="width-chars">10</property>
+                                <property name="max-length">128</property>
+                            </object>
+                        </child>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="hexpand">true</property>
+                        <child>
+                            <object class="GtkLabel">
+                                <property name="label">Duration (seconds)</property>
+                                <property name="xalign">0</property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkEntry" id="duration">
+                                <property name="width-chars">10</property>
+                                <property name="max-length">128</property>
+                            </object>
+                        </child>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkBox">
+                <property name="spacing">8</property>
+                <child>
+                    <object class="GtkDropDown" id="mode">
+                        <property name="model">
+                            <object class="GtkStringList">
+                                <items>
+                                    <item>Above threshold</item>
+                                    <item>Below threshold</item>
+                                    <item>Counter increase</item>
+                                </items>
+                            </object>
+                        </property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="stage_button">
+                        <property name="label">Stage Rule</property>
+                        <property name="sensitive">false</property>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="remove_button">
+                        <property name="label">Remove Rule</property>
+                        <property name="sensitive">false</property>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkLabel" id="rule_status">
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <property name="label">Load the personal configuration to edit rules.</property>
+            </object>
+        </child>
+    </template>
+</interface>

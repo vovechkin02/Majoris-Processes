@@ -38,6 +38,14 @@ namespace Processes {
         [GtkChild]
         private unowned Gtk.Box file_systems_host;
 
+        /** Hosts workload accounting and systemd resource management. */
+        [GtkChild]
+        private unowned Gtk.Box workloads_host;
+
+        /** Hosts advanced system and network observations. */
+        [GtkChild]
+        private unowned Gtk.Box advanced_system_host;
+
         /** Controls opt-in background sampling. */
         [GtkChild]
         private unowned Adw.SwitchRow background_monitoring;
@@ -74,6 +82,9 @@ namespace Processes {
         /** Preference control for resource preview graphs. */
         [GtkChild]
         private unowned Adw.SwitchRow resource_previews;
+        /** Opt-in private performance cache reuse. */
+        [GtkChild]
+        private unowned Adw.SwitchRow shared_performance;
         /** Preference control for resource usage shading. */
         [GtkChild]
         private unowned Adw.SwitchRow resource_heatmaps;
@@ -145,8 +156,9 @@ namespace Processes {
                 maximize ();
             }
 
-            var processes = new ProcessPage (false, settings, monitor);
-            details = new ProcessPage (true, settings, monitor);
+            var coordinator = monitor != null ? monitor.coordinator : new SnapshotCoordinator (true);
+            var processes = new ProcessPage (false, settings, monitor, coordinator);
+            details = new ProcessPage (true, settings, monitor, coordinator);
             process_host.append (processes);
             details_host.append (details);
             WeakRef owner = WeakRef (this);
@@ -156,11 +168,35 @@ namespace Processes {
                     window.inspect_process (identity);
                 }
             });
-            performance_host.append (new PerformancePage (settings));
+            performance_host.append (new PerformancePage (settings, coordinator));
             history_host.append (new HistoryPage (settings));
             file_systems_host.append (new FileSystemsPage (settings));
+            var workloads = new WorkloadPage ();
+            workloads_host.append (workloads);
+            advanced_system_host.append (new SystemObservationPage ());
+            workloads.processes_requested.connect ((path) => {
+                var window = owner.get () as MainWindow;
+                if (window != null) {
+                    processes.focus_workload (path);
+                    window.navigate_to ("processes");
+                }
+            });
             var services = new ServicePage ();
             services_host.append (services);
+            workloads.service_requested.connect ((unit, path, user) => {
+                var window = owner.get () as MainWindow;
+                if (window != null) {
+                    window.navigate_to ("services");
+                    services.focus_workload (unit, path, user);
+                }
+            });
+            services.workload_requested.connect ((path, user) => {
+                var window = owner.get () as MainWindow;
+                if (window != null) {
+                    workloads.focus_service (path, user);
+                    window.navigate_to ("workloads");
+                }
+            });
             services.inspect_requested.connect ((identity) => {
                 var window = owner.get () as MainWindow;
                 if (window != null) {
@@ -182,7 +218,7 @@ namespace Processes {
                 }
             });
             startup_host.append (new StartupPage ());
-            var users = new UserPage (settings);
+            var users = new UserPage (settings, coordinator);
             users_host.append (users);
             users.inspect_requested.connect ((identity) => {
                 var window = owner.get () as MainWindow;
@@ -210,6 +246,8 @@ namespace Processes {
             settings.bind ("paired-graphs", paired_graphs, "active",
                 SettingsBindFlags.DEFAULT);
             settings.bind ("resource-previews", resource_previews, "active",
+                SettingsBindFlags.DEFAULT);
+            settings.bind ("shared-performance", shared_performance, "active",
                 SettingsBindFlags.DEFAULT);
             settings.bind ("resource-heatmaps", resource_heatmaps, "active",
                 SettingsBindFlags.DEFAULT);

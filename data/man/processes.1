@@ -1,0 +1,246 @@
+.TH PROCESSES 1 "December 2026" "Majoris Processes" "User Commands"
+.SH NAME
+processes \- headless Majoris process and resource monitor
+.SH SYNOPSIS
+.B processes
+.I command
+.RI [ options ]
+.SH DESCRIPTION
+Reads the same Linux process and performance models as the graphical application,
+without initializing GTK. Measurements reflect the caller's visibility and permissions.
+Unavailable values are JSON null, not zero. No privilege escalation is performed.
+.SH COMMANDS
+.TP
+.B list
+List visible processes; supports --uid, --search, --state, --kernel, --sort,
+--descending, --units si|iec and --network-bits.
+.TP
+.B top
+CPU-ranked observations; --count, --interval and --limit control repeated output.
+.TP
+.B tui [--interval SECONDS]
+Interactive terminal monitor. Tab changes views; slash edits search; s sorts; r
+reverses; Space pauses; u and b change units; q quits. k, z and x request
+terminate, suspend and resume on a selected process; y confirms the exact lifetime.
+Requires an interactive terminal. No automatic authorization or remote connection.
+.TP
+.B performance [resource]
+CPU, memory, storage, network and supported hardware measurements.
+.TP
+.B services [--user] [--accounting-after UNIT] [--accounting-limit COUNT]
+Inspect the selected systemd manager. The returned accounting_cursor continues
+paired resource queries while retaining the visible unit inventory.
+.TP
+.B users
+Inspect visible process owners, login-manager users and sessions and observed resource use.
+.TP
+.B inspect PID [--section SECTION]
+Inspect a validated lifetime; environment variables are not exported.
+.TP
+.B signal PID START_TIME_TICKS ACTION --yes
+Send terminate, force, suspend or resume using the native PID-lifetime guard.
+Requires existing kernel permission. The start ticks are obtained from list --format json.
+.TP
+.B workloads [--path PATH] [--limit COUNT] [--after PATH] [--unit-ip] [--user]
+Read visible cgroup v2 workload measurements. Parent counters include descendants.
+The optional IP query reads the exact subtree-root unit in the selected manager.
+Continue with next_after from JSON output.
+.TP
+.B workload-control PATH IDENTITY ACTION --yes
+Request set, freeze or thaw via systemd. Set requires --property and --value;
+--persistent opts into persistent resource properties rather than runtime-only settings.
+--user selects the current-user manager; --authorize permits interactive authorization.
+Obtain the complete path and identity from workloads --format json. Refresh after any request.
+.TP
+.B io-priority PID START_TIME_TICKS POLICY --yes
+Set observed thread I/O priority to default, idle or best-effort level 0 through 7.
+No real-time class or automatic escalation is provided. Changes are not atomic.
+.TP
+.B connections [--listening] [--all-namespaces] [--namespace NET] [--after CURSOR]
+Inspect TCP, UDP, raw and Unix sockets. The default is the caller's network namespace.
+Owner observations are best-effort and subject to permissions; no namespace is entered.
+.TP
+.B namespaces [--after CURSOR]
+List visible network namespaces and observed process counts.
+Use the returned next_after cursor with unchanged filters.
+.TP
+.B protocols
+Report network protocol counters, sampled retransmission rates and interface topology.
+.TP
+.B numa
+Report NUMA and socket CPU activity, memory commitment and huge page pools.
+.TP
+.B storage
+Inspect mount inode capacity and block-device, device-mapper and RAID relationships.
+Potentially remote file systems are not automatically probed.
+.TP
+.B accelerators [--vendor]
+Inspect accelerator health attributes. --vendor opts into read-only NVIDIA queries.
+All advanced observation commands support --search, --limit and --format.
+.TP
+.B proportional-memory [--pss-uid UID] [--cgroup PATH] [--group-by GROUP]
+Read visible process PSS by UID, workload, service or application scope.
+Use --scan-limit and --after to page by PID; totals describe the page, not the host.
+.TP
+.B exit-accounting [--retain --yes | --retained]
+Read a bounded tail of existing Linux v3 exit accounting records. Requires an
+independently configured, readable /var/log/account/pacct. This is separate from
+sampled application history; it does not enable kernel process accounting.
+Use --retain --yes to import complete records incrementally into a private
+bounded database and --retained to read that database. Numbered uncompressed
+rotations are supported with bounded copied-prefix verification. The optional
+user timer majoris-processes-exit-history.timer is disabled by default.
+.TP
+.B hardware-counters [--perf-pid PID --perf-start-ticks TICKS | --perf-cpu CPU | --perf-cgroup PATH]
+Request a one-second host, exact process-lifetime, logical CPU or cgroup perf stat
+sample. Requires optional linux-perf and existing kernel permissions; no escalation
+is performed. Derived IPC and cache miss percentage require fully running unique
+counter pairs and a nonzero denominator.
+.TP
+.B scheduler PID START_TIME_TICKS POLICY --yes
+Set normal, batch or idle policy on observed non-real-time threads. Uses exact
+lifetime guards, existing kernel permissions and non-atomic partial-failure semantics.
+.TP
+.B cached
+Read the optional system service's private latest performance snapshot.
+Rejects stale data; access is limited by file permissions.
+.TP
+.B system-history [--scope personal|system] [--since-hours HOURS] [--resolution 5|60|900|3600]
+Read retained aggregate observations with sample counts, minima and maxima.
+Supply all four --series-resource, --series-metric, --series-identity and
+--series-unit options to select an exact observed series. Identity and unit are
+returned in JSON output; missing buckets are not zero-filled.
+.TP
+.B system-availability [--scope personal|system] [--since-hours HOURS]
+Read committed collector heartbeats and sampled host uptime. Absence is not proof
+of host downtime. Observed boot changes and gaps are retained in system-events.
+.TP
+.B boot-diagnostics
+Report available systemd startup timing and unit activation duration; parallel
+activation durations must not be added to estimate total boot time.
+.TP
+.B health-config
+Read the validated effective personal health configuration. Edit personal rules
+in Advanced System or edit the personal alerts.json file; system configuration
+remains administrator-managed.
+.TP
+.B system-events [--scope personal|system] [--since-hours HOURS]
+Read retained threshold transitions, counter increases, monitoring gaps, boot
+changes and optional classified visible kernel warning events.
+.TP
+.B system-diagnostics [--journal]
+Inspect host resource saturation, failed services and optional classified kernel warnings.
+.TP
+.B metrics [--scope personal|system] [--format prometheus|json|csv|table]
+Export the latest retained numeric metrics locally. No network listener is provided.
+.TP
+.B monitor [--history-scope personal|system] [--alert-config PATH] [--vendor-health]
+Publish periodic performance snapshots in an owned private directory.
+An explicit history scope additionally retains host, service and workload observations.
+The optional system and personal services enable history only when explicitly started.
+--vendor-health additionally queries supported accelerator health counters.
+Historical metrics do not retain process identities, command lines or network endpoints.
+The optional --share-processes flag publishes a private latest process inventory
+only with --history-scope personal.
+.TP
+.B find-files QUERY [--after-pid PID] [--limit COUNT]
+Search visible process descriptors in bounded PID pages. JSON includes next_after.
+Each page is a live observation and descriptor coverage may be incomplete.
+.SH OPTIONS
+.B --shared [--shared-max-age SECONDS]
+Opt in to private personal snapshot reuse for list, top, performance and tui.
+Matching boot, credentials and namespaces are required. Stale or unavailable
+observations fall back to a live collection; management operations never use cached data.
+.B --format table|json|csv
+is available for snapshot commands. Repeated JSON output consists of separate documents,
+one per line. CSV repeats headers for each observation.
+.SH SECURITY
+The system monitor is not enabled by installation. Administrators can explicitly enable
+majoris-processes-system-monitor.service. The service has no ambient capabilities;
+protected hardware observations may therefore be unavailable. Use sudo for cached
+access only when authorized. Direct queries do not require the service.
+.SH LOCAL WORKLOAD ADMINISTRATION
+.TP
+.B service-details [--user] [--search NAME] [--after UNIT]
+Show unit health, restart counts, exit status, resource counters and identity tokens.
+.TP
+.B timers [--user] [--after UNIT]
+Inspect next and last trigger information for visible systemd timers.
+.TP
+.B jobs [--user]
+List pending systemd jobs and their current states.
+.TP
+.B containers [--vendor] [--runtime RUNTIME] [--after CURSOR]
+Discover inferred cgroup workloads; opt in to local Docker, Podman, libvirt,
+containerd and machinectl discovery with --vendor. Inferred rows are read-only.
+.TP
+.B service-control UNIT IDENTITY ACTION --yes [--user] [--persistent]
+Apply a confirmed exact unit action. Unit-file changes default to runtime-only.
+.TP
+.B manager-reload --yes [--user]
+Request a manager configuration reload with existing authorization.
+.TP
+.B runtime-control TARGET IDENTITY ACTION --runtime RUNTIME --yes
+Use exact full container IDs or VM UUIDs and an identity token from JSON inventory.
+Docker and Podman stop/restart may force-stop after ten seconds. VM stop and restart
+request graceful shutdown and reboot. No remote connections or automatic elevation.
+Containerd supports pause and resume of verified namespaced tasks only.
+Registered nspawn machine scopes may be frozen or thawed when the exact scope
+and freezer state are verified. Refresh after management to verify state.
+Timeouts do not establish rollback.
+
+.SH EXTENDED MANAGEMENT
+.TP
+.B tui [--user] [--vendor]
+Press i for details and m to stage management. Enter stages; y confirms.
+Select the current-user manager with --user; --vendor enables runtime queries.
+.TP
+.B nice PID TICKS VALUE --yes
+Set the nice value for observed threads using existing permissions.
+.TP
+.B affinity PID TICKS CPU-LIST --yes
+Set affinity for observed threads. Thread-group mutations are not atomic.
+.TP
+.B inspect PID --start-time-ticks TICKS
+Require the exact observed process lifetime for inspection.
+.TP
+.B diagnostic OPERATION [--pid PID --start-time-ticks TICKS] [--identifier ID] [--destination PATH] [--yes]
+Read reports, samples, waits, crash and dump inventories, or explicitly confirm
+stack attachment, core creation, crash retrieval, export or deletion.
+.TP
+.B runtime-control TARGET IDENTITY ACTION --runtime docker-rootless|nspawn --yes
+The rootless adapter requires an owned private local socket. Registered nspawn
+supports graceful stop and restart only. Refresh to verify effective state.
+
+.SH TERMINAL HISTORY AND PROPERTIES
+.B tui --history-scope personal|system --history-hours HOURS --history-resolution 5|60|900|3600
+Select retained history scope, period and resolution. Tab cycles through the
+history, availability, completed-process, retained-exit, proportional-memory
+and hardware-counter views as well as the original views. In process properties,
+use left and right square brackets to request another exact-lifetime inspection
+section. Escape closes the properties view.
+
+.SH RELIABILITY
+.TP
+.B system-events --include-incidents --format json
+Include a compact summary of retained active health incidents in the JSON
+response, independently of the event page limit.
+.TP
+.B connections --after CURSOR
+Continue a streamed, bounded socket inventory. If coverage_incomplete is true,
+retry the interrupted namespace; an unordered partial scan cannot establish
+a safe continuation.
+
+.SH FINAL INTERFACE CLOSURE
+.TP
+.B system-history --compare-series JSON [--compare-series JSON ...]
+Select up to four exact arrays containing resource, metric, identity and unit.
+All selections must have the same source unit and use the selected resolution.
+Each receives a separate share of the result limit; missing buckets stay absent.
+.TP
+.B tui
+In the PSS and hardware counter views, t edits a read-only target; Enter applies,
+Ctrl+U clears the draft and Escape cancels. PSS supports uid UID, group GROUP,
+cgroup PATH and limit COUNT pairs, or all. Use n/f for next/first PSS page.
+Hardware targets are host, pid PID TICKS, cpu INDEX, or cgroup PATH.
+The Latest Measurements view displays retained measurements with age and staleness.

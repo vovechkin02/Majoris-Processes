@@ -1,0 +1,17 @@
+[Unit]
+Description=Majoris Processes personal host history monitor
+Documentation=man:processes(1)
+
+[Service]
+Type=simple
+ExecStart=@CLI_PATH@ monitor --interval 30 --history-scope personal
+UMask=0077
+NoNewPrivileges=yes
+TasksMax=64
+MemoryMax=512M
+CPUQuota=50%
+Restart=on-failure
+RestartSec=30s
+
+[Install]
+WantedBy=default.target

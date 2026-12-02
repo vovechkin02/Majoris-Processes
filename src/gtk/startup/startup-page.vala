@@ -17,6 +17,9 @@ namespace Processes {
         /** Presents the startup inventory. */
         [GtkChild]
         private unowned Gtk.ColumnView startup_view;
+        /** Controls the visibility of optional administrative columns. */
+        [GtkChild]
+        private unowned Gtk.MenuButton columns_button;
         /** Requests a new bounded inventory. */
         [GtkChild]
         private unowned Gtk.Button refresh_button;
@@ -59,6 +62,7 @@ namespace Processes {
         public StartupPage () {
             Object ();
             table = new StartupTable (startup_view);
+            table.configure_columns (columns_button);
             table.selection.notify["selected-item"].connect (update_controls);
             search.search_changed.connect (rebuild);
             scope.notify["selected"].connect (rebuild);

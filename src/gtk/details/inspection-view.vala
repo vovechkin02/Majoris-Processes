@@ -3,6 +3,8 @@ namespace Processes {
     internal sealed class InspectionView : Object {
         /** Borrowed GTK column view owned by the inspector template. */
         private unowned Gtk.ColumnView view;
+        /** Shared byte-unit presentation preference. */
+        private Settings settings = new Settings ("com.majoris.processes");
         /** Borrowed sort column selector. */
         private unowned Gtk.DropDown sort_by;
         /** Borrowed sort direction selector. */
@@ -105,12 +107,25 @@ namespace Processes {
                 label.ellipsize = Pango.EllipsizeMode.END;
                 item.child = label;
             });
+            var preferences = settings;
             factory.bind.connect ((factory_item) => {
                 var item = (Gtk.ListItem) factory_item;
                 var row = (InspectionRecord) item.item;
                 var label = (Gtk.Label) item.child;
-                label.label = row.cell (index);
-                label.tooltip_text = label.label;
+                var raw = row.cell (index);
+                label.label = raw;
+                label.tooltip_text = raw;
+                if (title == "Value" && raw.has_suffix (" kB") &&
+                    (row.cell (0).has_prefix ("Vm") || row.cell (0).has_prefix ("Rss") ||
+                     row.cell (0) == "Pss" || row.cell (0).has_prefix ("Private_") ||
+                     row.cell (0).has_prefix ("Shared_") || row.cell (0) == "Swap")) {
+                    int64 bytes = ProcfsReader.memory_bytes (raw);
+                    if (bytes >= 0) {
+                        label.label = format_size ((uint64) bytes,
+                            preferences.get_boolean ("decimal-units") ?
+                            FormatSizeFlags.DEFAULT : FormatSizeFlags.IEC_UNITS);
+                    }
+                }
             });
             var column = new Gtk.ColumnViewColumn (title, factory);
             column.resizable = true;

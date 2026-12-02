@@ -21,6 +21,8 @@ namespace Processes {
         public string object_path { get; set; default = ""; }
         /** Discovered unit-file path, if known. */
         public string file_path { get; set; default = ""; }
+        /** Observed systemd control group for read-only workload navigation. */
+        public string control_group { get; set; default = ""; }
         /** Main process ID, zero if absent or unobserved. */
         public uint main_pid { get; set; }
         /** Validated process lifetime, or null when not readable. */

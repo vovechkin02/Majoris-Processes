@@ -44,6 +44,31 @@ namespace Processes {
             }
         }
 
+        /** Installs a bounded native popover and keeps the identity column visible. */
+        public void configure_menu (Gtk.MenuButton button) {
+            var choices = new Gtk.Box (Gtk.Orientation.VERTICAL, 4);
+            choices.margin_top = 8;
+            choices.margin_bottom = 8;
+            choices.margin_start = 8;
+            choices.margin_end = 8;
+            for (uint index = 1; index < columns.length; index++) {
+                var column = columns.get (index);
+                var check = new Gtk.CheckButton.with_label (column.title);
+                column.bind_property ("visible", check, "active",
+                    BindingFlags.BIDIRECTIONAL | BindingFlags.SYNC_CREATE);
+                choices.append (check);
+            }
+            var scroll = new Gtk.ScrolledWindow ();
+            scroll.set_policy (Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC);
+            scroll.min_content_width = 200;
+            scroll.max_content_height = 360;
+            scroll.propagate_natural_height = true;
+            scroll.child = choices;
+            var popover = new Gtk.Popover ();
+            popover.child = scroll;
+            button.popover = popover;
+        }
+
         /** Saves the current layout using the captured identities, not mutable titles. */
         public void save () {
             string[] entries = {};

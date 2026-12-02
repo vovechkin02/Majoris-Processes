@@ -3,6 +3,8 @@ namespace Processes {
     internal sealed class PerformanceSnapshot : Object {
         /** Monotonic collection start in microseconds. */
         public int64 time_us { get; private set; }
+        /** True for presentation-only personal monitor observations. */
+        public bool shared { get; set; default = false; }
         /** Resources in deterministic selection order. */
         public GenericArray<PerformanceResource> resources { get; private set; }
         /** Previous-interval DRM counters indexed by unique visible client and engine. */

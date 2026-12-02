@@ -98,7 +98,9 @@ namespace Processes {
                     }
                     row.cpu_ns = cpu < 0 ? uint64.MAX : (uint64) cpu;
                     row.io_bytes = io < 0 ? uint64.MAX : (uint64) io;
-                    bool direct = fields.length == 7 && fields[6] == "direct-marked-observation";
+                    bool app_scope = fields.length == 7 && fields[6] == "direct-marked-app-scope";
+                    bool direct = fields.length == 7 &&
+                        (fields[6] == "direct-marked-observation" || app_scope);
                     int64 duration = fields.length == 7 ? ProcfsReader.counter (fields[5]) : -1;
                     if (!direct && duration >= 0 && row.activation_us == uint64.MAX) {
                         row.activation_us = (uint64) duration;
@@ -108,6 +110,9 @@ namespace Processes {
                         new DateTime.from_unix_utc (observed).format ("%Y-%m-%d %H:%M") +
                         "); " + (direct ? "first 15 seconds of one observed process lifetime" :
                         "observed within 120 seconds of login") + "; not exact startup cost.";
+                    if (app_scope) {
+                        row.measurement += " User-manager scope; session attribution inferred from the recent login.";
+                    }
                     if (duration >= 0) {
                         row.measurement += " · " + (direct ? "Observed age: " : "Activation duration: ") +
                             "%.2f s".printf (duration / 1000000.0);

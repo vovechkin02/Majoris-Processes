@@ -1,5 +1,6 @@
 """Verify shared scope accounting, qualified login observations and history migration."""
 
+from contextlib import closing
 from dataclasses import replace
 import os
 from pathlib import Path
@@ -144,6 +145,10 @@ class ScopeTests(unittest.TestCase):
             self.assertEqual(observations[0].provenance, "direct-marked-observation")
             self.assertEqual(collect_direct({pid: row}, BOOT, 900000, 2000000, 2000000,
                                             100, UID, "3", root, [autostart]), [])
+            scope_row = replace(row, cgroup=f"/user.slice/user-{UID}.slice/user@{UID}.service/app.slice/app-example.scope")
+            scoped = collect_direct({pid: scope_row}, BOOT, 900000, 2000000, 2000000,
+                                    100, UID, "2", root, [autostart])
+            self.assertEqual(scoped[0].provenance, "direct-marked-app-scope")
             self.assertEqual(collect_direct({pid: row}, BOOT, 900000, 20000000, 20000000,
                                             100, UID, "2", root, [autostart]), [])
 
@@ -199,7 +204,7 @@ class StorageTests(unittest.TestCase):
     def test_migrate_v1(self):
         """Upgrade a real previous-version database without losing data or null semantics."""
         self.directory.mkdir(mode=0o700)
-        with sqlite3.connect(self.directory / "history.sqlite3") as db:
+        with closing(sqlite3.connect(self.directory / "history.sqlite3")) as db:
             db.executescript("""
                 CREATE TABLE settings(id INTEGER PRIMARY KEY,retention INTEGER,
                     generation INTEGER,last_sample INTEGER);

@@ -45,14 +45,25 @@ def collector(directory: Path) -> int:
             signal.signal(signum, lambda *_: stopped.set())
         with connect(directory) as db:
             generation = configuration(db)[1]
-            previous = sample()
+            cursor = 0
+            previous = sample(after_pid=cursor)
+            warned = False
             while not stopped.wait(INTERVAL_SECONDS):
-                current = sample()
+                current = sample(after_pid=cursor)
+                if current.coverage_limited and not warned:
+                    print('App History process inventory is paged; accounting is partial.',
+                          file=sys.stderr, flush=True)
+                warned = current.coverage_limited
                 if not write_interval(db, generation, current.wall, aggregate(previous, current),
                                       current.batteries, current.startups):
                     generation = configuration(db)[1]
                     # Rebaseline after observing the reset; no pre-reset interval survives.
-                    previous = sample()
+                    cursor = 0
+                    previous = sample(after_pid=cursor)
+                elif current.coverage_limited:
+                    # Two samples of the same page establish deltas; never bridge pages.
+                    cursor = current.next_pid
+                    previous = sample(after_pid=cursor)
                 else:
                     previous = current
         return 0
