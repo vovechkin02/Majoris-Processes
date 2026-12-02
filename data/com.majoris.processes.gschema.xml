@@ -101,6 +101,10 @@
             <default>false</default>
             <summary>Reuse private personal performance observations</summary>
         </key>
+        <key name="shared-processes" type="b">
+            <default>false</default>
+            <summary>Reuse read-only process inventory observations</summary>
+        </key>
         <key name="resource-previews" type="b">
             <default>true</default>
             <summary>Resource previews</summary>

@@ -212,6 +212,9 @@ namespace Processes {
                 if (page_size > 0 && pages >= 0 && pages <= int64.MAX / page_size) {
                     sample.resident_bytes = pages * page_size;
                 }
+                if (values.length > 37) {
+                    sample.realtime_priority = counter (values[37]);
+                }
                 if (values.length > 38) {
                     int policy;
                     if (int.try_parse (values[38], out policy)) {

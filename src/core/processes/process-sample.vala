@@ -65,6 +65,9 @@ namespace Processes {
         public int nice_value { get; set; }
         /** Main-thread scheduling policy, or negative when unknown. */
         public int policy { get; set; default = -1; }
+
+        /** Main-thread real-time priority from stat, or negative when unavailable. */
+        public int64 realtime_priority { get; set; default = -1; }
         /** Allowed CPU list as reported by procfs. */
         public string affinity { get; set; default = ""; }
 
@@ -108,6 +111,26 @@ namespace Processes {
         /** Returns a lifetime key suitable for restoring selection across refreshes. */
         public string key () {
             return "%d:%s".printf (record.identity.pid, record.identity.start_time_ticks.to_string ());
+        }
+
+        /** Formats the observed Linux leader policy without implying uniform thread policies. */
+        public string scheduling_policy_text () {
+            switch (policy) {
+                case 0:
+                    return "Normal";
+                case 1:
+                    return "Real-time FIFO";
+                case 2:
+                    return "Real-time round-robin";
+                case 3:
+                    return "Batch";
+                case 5:
+                    return "Idle";
+                case 6:
+                    return "Deadline";
+                default:
+                    return policy < 0 ? "Unavailable" : "Policy %d".printf (policy);
+            }
         }
 
         /** Returns observed window unresponsiveness or the user-facing Linux state. */

@@ -1,0 +1,11 @@
+........All 49 required Meson test registrations passed.
+All 47 required Meson test registrations passed.
+skipped: FAIL
+failed: FAIL
+passed: PASS
+missing: BLOCKED
+..
+----------------------------------------------------------------------
+Ran 10 tests in 5.746s
+
+OK

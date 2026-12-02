@@ -34,6 +34,39 @@ paired resource queries while retaining the visible unit inventory.
 .B users
 Inspect visible process owners, login-manager users and sessions and observed resource use.
 .TP
+.B session-control TARGET IDENTITY ACTION --yes
+Use target and identity from users JSON. Targets are session:ID or uid:UID.
+Session actions: lock, activate, terminate. User-wide action: terminate-user.
+No interactive authorization or automatic escalation is requested.
+.TP
+.B resource-limit PID START_TICKS LIMIT VALUE --yes
+Change only a finite soft resource limit of another current-user process using
+existing lifetime guards. Hard limits are preserved in the ordinary case;
+concurrent changes and numeric PID operations are not atomic.
+.TP
+.B startup
+List effective XDG and current-user systemd startup entries with identity tokens.
+.TP
+.B startup-control ACTION --yes
+For enable, disable, edit and remove, provide --target and --identity from
+startup JSON. For add or edit, supply --name and --command-line. System-wide
+files are never deleted. User service enablement is current-user only.
+.TP
+.B app-history [--days DAYS] [--unit-accounting]
+Report retained personal sampled usage. Days: 0, 1, 7, 30, 90. Zero selects all
+retained history. Separate socket payload, unit IP and estimated energy fields.
+The optional unit-accounting report contains independent same-invocation systemd
+CPU, I/O and IP deltas, including observed unit intervals with exited child tasks.
+Never add these totals to sampled process history.
+.TP
+.B app-history-control ACTION --yes
+Enable, disable, reset or retention. Retention requires --days 7, 30, 90 or 365.
+Reset deletes retained personal usage; enable opts in to collection.
+.TP
+.B health-config-save FILE --yes
+Validate and atomically save a complete personal health configuration from a
+regular JSON file or - for standard input, at most 64 KiB.
+.TP
 .B inspect PID [--section SECTION]
 Inspect a validated lifetime; environment variables are not exported.
 .TP
@@ -100,12 +133,26 @@ counter pairs and a nonzero denominator.
 .B scheduler PID START_TIME_TICKS POLICY --yes
 Set normal, batch or idle policy on observed non-real-time threads. Uses exact
 lifetime guards, existing kernel permissions and non-atomic partial-failure semantics.
+Specialist policies rt-fifo:1 through rt-fifo:10 and rt-rr:1 through rt-rr:10
+require a non-root owner, finite hard RLIMIT_RTTIME at most one second and kernel
+permission. They request reset-on-fork. Use rt-normal to return to ordinary
+scheduling. No automatic escalation or resource limit change is performed.
+.TP
+.B list --shared-only --limit N [--after-pid PID --snapshot-stamp STAMP]
+Read a fresh personal process snapshot without live fallback. Pagination is
+PID ordered; use next_after_pid and snapshot_stamp from JSON. If the retained
+snapshot changes, restart from the first page. Snapshot stamps are positive
+64-bit monotonic microsecond values.
+.TP
+.B numa --numa-pid PID --numa-start-ticks TICKS
+Inspect node placement and mapping policy for the verified process lifetime.
+Mapped pages may be shared. Missing page sizes do not become byte estimates.
 .TP
 .B cached
 Read the optional system service's private latest performance snapshot.
 Rejects stale data; access is limited by file permissions.
 .TP
-.B system-history [--scope personal|system] [--since-hours HOURS] [--resolution 5|60|900|3600]
+.B system-history [--scope personal|system] [--since-hours HOURS] [--resolution 5|60|900|3600] [--time-weighted]
 Read retained aggregate observations with sample counts, minima and maxima.
 Supply all four --series-resource, --series-metric, --series-identity and
 --series-unit options to select an exact observed series. Identity and unit are
@@ -141,7 +188,10 @@ The optional system and personal services enable history only when explicitly st
 --vendor-health additionally queries supported accelerator health counters.
 Historical metrics do not retain process identities, command lines or network endpoints.
 The optional --share-processes flag publishes a private latest process inventory
-only with --history-scope personal.
+only with --history-scope personal. The private desktop projection includes
+additional application and resource observations, but excludes arguments,
+environment values and compositor observations. GTK consumes bounded pages of
+one cache generation; cached rows never authorize management actions.
 .TP
 .B find-files QUERY [--after-pid PID] [--limit COUNT]
 Search visible process descriptors in bounded PID pages. JSON includes next_after.
@@ -184,7 +234,8 @@ Request a manager configuration reload with existing authorization.
 Use exact full container IDs or VM UUIDs and an identity token from JSON inventory.
 Docker and Podman stop/restart may force-stop after ten seconds. VM stop and restart
 request graceful shutdown and reboot. No remote connections or automatic elevation.
-Containerd supports pause and resume of verified namespaced tasks only.
+Containerd supports pause, resume and graceful SIGTERM stop requests for verified
+namespaced tasks. No forced stop, deletion or recreation is performed.
 Registered nspawn machine scopes may be frozen or thawed when the exact scope
 and freezer state are verified. Refresh after management to verify state.
 Timeouts do not establish rollback.
@@ -224,7 +275,9 @@ section. Escape closes the properties view.
 .TP
 .B system-events --include-incidents --format json
 Include a compact summary of retained active health incidents in the JSON
-response, independently of the event page limit.
+response, independently of the event page limit. Verified replacement of a
+cgroup lifetime ends obsolete incidents without claiming threshold recovery.
+The event state is ended; missing observations alone do not prove replacement.
 .TP
 .B connections --after CURSOR
 Continue a streamed, bounded socket inventory. If coverage_incomplete is true,
@@ -244,3 +297,28 @@ Ctrl+U clears the draft and Escape cancels. PSS supports uid UID, group GROUP,
 cgroup PATH and limit COUNT pairs, or all. Use n/f for next/first PSS page.
 Hardware targets are host, pid PID TICKS, cpu INDEX, or cgroup PATH.
 The Latest Measurements view displays retained measurements with age and staleness.
+
+.SH ACCOUNTING COMPLETION
+Proportional memory also accepts --group-by desktop-application. The provider
+matches visible installed desktop entries, app scope IDs and current-user
+launcher metadata. Unmatched processes remain unattributed.
+.PP
+The system-history --time-weighted option selects covered sample-and-hold
+interval estimates at 60, 900 or 3600 seconds. It does not convert earlier
+sample-weighted history or fill monitoring gaps. Use tui --history-time-weighted
+with a supported resolution for terminal presentation.
+.PP
+Optional health collection fields include pss_history_uids (up to 16),
+perf_history, perf_history_interval and optional perf_history_targets (up to 16
+explicit host, CPU, process-lifetime or cgroup targets), and workload_ip_history_paths (up to 16)
+with workload_ip_history_interval. All providers are opt-in and use existing
+permissions. Missing or incomplete PSS is not a complete memory total.
+
+.PP
+The NUMA view in tui accepts t followed by host or pid PID START_TICKS.
+Accelerator Health is available in tui; --vendor enables optional NVIDIA queries.
+The health configuration accepts accelerator_history (default false),
+accelerator_history_vendor (default false), and accelerator_history_interval
+(60 to 3600 seconds, default 300). Numeric accelerator series are rotated
+within 128 retained series per due cycle. NVLink rates are estimates from paired
+payload counters with stable link endpoint evidence, not nominal bandwidth.

@@ -234,3 +234,24 @@ test('Correctness and reliability closure', python,
 
 test('Final interface closure and targeted health coverage', python,
   args: ['-B', files('unit/test_final_interface_closure.py')], suite: 'unit', timeout: 45)
+
+test('Headless administration and personal history parity', python,
+  args: ['-B', files('unit/test_headless_administration.py')], suite: 'unit', timeout: 45)
+
+test('Consumer and server accounting completion', python,
+  args: ['-B', files('unit/test_consumer_server_accounting.py')], suite: 'unit', timeout: 45)
+
+test('Specialist compute and generation-aware process inventory', python,
+  args: ['-B', files('unit/test_specialist_compute.py')], suite: 'unit', timeout: 45)
+
+test('Historical measurement semantics and deadline-aware health monitoring', python,
+  args: ['-B', files('unit/test_monitoring_correctness.py')], suite: 'unit', timeout: 45)
+
+test('Frozen shared process pages and enterprise inventory coverage', python,
+  args: ['-B', files('unit/test_enterprise_snapshots.py')], suite: 'unit', timeout: 45)
+
+test('Specialist compute administration and accelerator history closure', python,
+  args: ['-B', files('unit/test_specialist_closure.py')], suite: 'unit', timeout: 45)
+
+test('Extended specialist accelerator and targeted hardware accounting', python,
+  args: ['-B', files('unit/test_extended_specialist_accounting.py')], suite: 'unit', timeout: 45)

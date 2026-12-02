@@ -2,9 +2,9 @@
 
 Majoris Processes is the native task manager and system resource monitor being developed for Majoris OS.
 
-**Version:** 0.29.0 — production qualification candidate.
+**Version:** 0.38.0 — extended specialist accounting.
 **Target:** Debian 13 (Trixie), GNOME/GTK4/libadwaita desktop or headless Linux server.
-**Status:** The original 12 stages are implemented in source. The owner reports that Codex compiled and corrected the 0.12.1 checkout. Server Priorities 1–7 add headless operation, workload management, advanced system observations, persistent system history, local runtime management and an interactive terminal monitor. See the [server foundation](docs/server-foundation.md), [workload management](docs/server-workloads.md), [advanced system observations](docs/server-system-observations.md), [system history](docs/server-history.md) and [runtime administration](docs/server-runtime-administration.md) and [current qualification report](docs/production-qualification.md). Native targets and live hardware and systemd operations require target-system qualification. This source release candidate passed available source checks but is not production-qualified.
+**Status:** The original 12 stages are implemented in source. The owner reports that Codex compiled and verified the 0.29.0 checkout; its native build logs were not included in the supplied archive. Server Priorities 1–7 add headless operation, workload management, advanced system observations, persistent system history, local runtime management and an interactive terminal monitor. See the [server foundation](docs/server-foundation.md), [workload management](docs/server-workloads.md), [advanced system observations](docs/server-system-observations.md), [system history](docs/server-history.md) and [runtime administration](docs/server-runtime-administration.md) and [current qualification report](docs/accelerator-reliability-qualification.md). Native targets and live hardware and systemd operations require target-system qualification. See the current qualification report for executed test evidence; native qualification on Debian 13 remains outstanding. It is not production-qualified.
 **License:** not yet specified by the repository owner; see [License](#license).
 
 ## Contents
@@ -740,3 +740,226 @@ Hardware counters accept `host`, `pid PID TICKS`, `cpu INDEX`, or
 Latest Measurements shows retained freshness; the header distinguishes actual
 snapshot age from time since a response. See the [history guide](docs/server-history.md)
 for exact workload health rules and opt-in periodic PSS history.
+
+
+### Headless administration (0.31.0)
+
+Use `users --format json` and `startup --format json` to obtain exact target
+and identity fields. Empty identities are not actionable. Explicitly confirmed
+operations reuse the native logind and startup clients; they never launch an
+entry's command line or request automatic authorization.
+
+```sh
+processes users --format json
+processes session-control session:ID IDENTITY lock --yes
+processes resource-limit PID START_TICKS nofile 1024 --yes
+processes startup --format json
+processes startup-control disable --target example.desktop --identity IDENTITY --yes
+processes startup-control add --name Example --command-line /usr/bin/true --yes
+processes app-history --days 30 --format json
+processes app-history-control retention --days 90 --yes
+processes health-config --format json
+processes health-config-save ./alerts.json --yes
+processes runtime-control NAMESPACE/TASK IDENTITY stop --runtime containerd --yes
+```
+
+History periods are 1, 7, 30, 90 or 0 (all retained). Collection enable/disable,
+reset and retention changes require confirmation. History is personal, with
+sampled usage and estimated energy labeled; socket payload and application-unit
+IP remain distinct. The health save command reads a complete personal JSON
+configuration (64 KiB maximum); `-` explicitly selects standard input. The
+existing `health-config` JSON envelope contains the configuration JSON string
+in `rows[0].value`. Preserve unrelated rules and settings when editing that
+file. System-scope configuration remains administrator-managed.
+
+The terminal now has 19 views. Use `m` on selected login rows, processes,
+workloads, startup entries or personal health settings, Enter to stage, and `y`
+to confirm. Resource limit syntax is `limit nofile 1024`; persistent workload
+syntax is `set-persistent CPUWeight 100`. Startup rows support enable, disable,
+remove and `edit "Name" "/usr/bin/true"` as applicable. Use `t` in App History
+for `days 30`. Personal Health Rules accepts `save /absolute/path/to/alerts.json`
+(the selected file is read on confirmation). Use the CLI to create startup
+entries or change history collection/retention. Containerd stop requests only
+SIGTERM for a verified running task, without deletion or forced fallback.
+
+
+### Consumer and server accounting (0.32.0)
+
+The App History page provides **Application unit history**, also available in the
+terminal and via `processes app-history --unit-accounting --days 30 --format json`.
+Same-invocation systemd CPU, I/O and IP counter deltas can include children that
+exit between process samples. Unit counters overlap sampled application usage and
+must never be added to it. Missing counters and unresolved owners remain explicit.
+
+Startup candidates without launch markers require a unique effective XDG startup
+entry with an exact literal executable and argument match during a recent local
+login. Their inferred provenance is labeled; neither launch cause nor readiness
+is proven. No command lines or environment contents are retained for this matching.
+
+`processes proportional-memory --group-by desktop-application` matches installed
+desktop IDs to canonical app scopes, or current-user GLib launcher metadata with
+same-UID credential checks. Unmatched processes have an explicit unattributed group.
+Other users' personal desktop files and environment are not inspected. This is
+observed identity evidence, not an exhaustive desktop-application registry.
+
+System History offers separate estimated time-weighted history at 60, 900 and
+3600-second tiers, for consecutive matching gauge observations only. Existing
+sample-weighted data is unchanged. For example:
+
+```sh
+processes system-history --time-weighted --resolution 60 --format json
+processes tui --history-time-weighted --history-resolution 60
+```
+
+Weighted rows report covered seconds and use a previous-value hold between
+observations; gaps, resets of clock continuity and incompatible lifetimes do not
+contribute. Earlier retained samples are not retrospectively converted.
+
+Optional periodic providers are configured using the existing validated health
+configuration. The following is a collection fragment to merge into the existing
+configuration (retain the existing rules and retention settings):
+
+```json
+{
+  "collection": {
+    "pss_history_uids": [1000, 1001],
+    "pss_history_interval": 300,
+    "pss_history_scan_limit": 1024,
+    "perf_history": true,
+    "perf_history_interval": 300,
+    "workload_ip_history_paths": ["/system.slice/example.service"],
+    "workload_ip_history_interval": 60
+  }
+}
+```
+
+PSS samples one configured UID per due cycle (maximum 16; the legacy single UID
+setting remains accepted but is mutually exclusive with the list). Workload IP
+history samples one exact unit per due cycle (maximum 16) and retains separate
+IP totals and rates for matching cgroup and invocation identities. Hardware history
+retains independent one-second host samples, coverage and supported ratios, not
+continuous accumulated event totals. These options never enable kernel or systemd
+accounting, change permissions or elevate privilege. See the
+[accounting qualification](docs/consumer-server-accounting-qualification.md).
+
+
+### Large-server and specialist compute (0.33.0)
+
+Enable `Reuse personal monitor process snapshots` in Preferences to reuse a
+validated, private process cache in Processes (all grouping modes) and Details.
+Start the personal monitor with `--history-scope personal --share-processes`.
+The 0.35.0 private presentation projection contains application identity,
+scheduling, memory, I/O and deduplicated graphics/scope observations. The GTK
+reader consumes one frozen generation in pages of up to 256 rows and 4 MiB,
+with a 64 MiB aggregate transport budget, a 20,000-row desktop cap and a
+45-second maximum age. The displayed source/validated counts and partial
+aggregate indicators distinguish omitted lifetimes from measured zero.
+Older private projections or invalid/stale page sequences fall back to live
+collection. Cached observations are read-only: choose **Refresh live for actions**,
+review the refreshed targets and repeat the action. **Resume shared observations**
+returns to optional shared polling. Command arguments, environment values and
+compositor observations are deliberately live-only; cached rates never become
+live counter baselines.
+
+```sh
+processes list --shared-only --limit 128 --format json
+processes list --shared-only --limit 128 --after-pid PID --snapshot-stamp STAMP --format json
+processes numa --numa-pid PID --numa-start-ticks TICKS
+processes accelerators --vendor
+```
+
+Use `next_after_pid` and `snapshot_stamp` from a successful list query. A new
+cache generation rejects an old stamp rather than mixing inventories. A live
+paged list does not guarantee a frozen inventory. The collector still performs
+its normal bounded scan; pagination reduces output volume, not scan cost.
+
+For existing permitted workloads, `workload-control PATH IDENTITY set --property
+AllowedMemoryNodes --value 0-1 --yes` verifies the parent's effective node mask
+before requesting the systemd setting and reports the observed effective mask
+when available. The command must be entered on one shell line. Process NUMA
+observations expose mapping policies and mapped pages, not unique memory.
+Arbitrary remote process memory-policy changes and page migration are excluded.
+
+Specialist scheduling accepts `rt-fifo:1` through `rt-fifo:10`, `rt-rr:1`
+through `rt-rr:10`, or `rt-normal` in the existing confirmed `scheduler` command
+and terminal editor. Promotion requires a non-root caller, matching task UID
+fields, a finite hard RLIMIT_RTTIME no greater than one second, and existing
+kernel permission. Reset-on-fork is requested. PID 1 and the caller are refused;
+no escalation or automatic limit changes occur. Even low-priority real-time
+scheduling can disrupt work. Thread changes are non-atomic and the CPU burst
+limit is not a wall-clock deadline. Use only on controlled workloads and qualify
+on the target kernel first. Deadline scheduling remains unsupported.
+
+Optional NVIDIA queries retain explicitly reported per-link cumulative error and
+payload-byte counters, not bandwidth rates. Intel VPU telemetry reads documented
+optional driver fields for busy time, resident buffers and hardware frequencies.
+Unsupported fields are omitted. See [specialist qualification](docs/specialist-compute-qualification.md).
+
+
+### Accounting and monitoring correctness (0.34.0)
+
+System History and latest measurements now expose `measurement_kind` in JSON
+reports. The shared catalog distinguishes gauges, rates, cumulative counters,
+interval counters, isolated interval samples, and unknown measurements. Weighted
+history integrates only recognized gauges and rates in the established supported
+units; unknown metrics and previously misclassified counter buckets are excluded
+from weighted queries. Ordinary sample history and existing database schemas are
+unchanged. Rates are still previous-value-hold estimates, not reconstructed exact
+interval totals.
+
+Exact sustained workload health checks prioritize impending observation deadlines
+for pending and active incidents while reserving a circular discovery slot within
+the existing four-target budget. The continuity window is unchanged. When the
+estimated schedule or actual observations cannot meet that window, the collector
+reports the coverage problem. Missing observations do not establish recovery or
+continuous threshold violation. See [system history](docs/server-history.md) and
+[qualification](docs/monitoring-correctness-qualification.md).
+
+### Shared collection and enterprise scalability (0.35.0)
+
+See [shared collection qualification](docs/enterprise-snapshots-qualification.md)
+for the private projection, page-generation contract, live action boundary,
+source benchmark results and outstanding native qualification.
+
+
+### Specialist compute and administration closure (0.36.0)
+
+GTK displays named scheduling policies and offers explicitly confirmed normal
+restoration using the existing ownership-checked scheduler route. Real-time
+promotion remains restricted to the confirmed headless command. Thread reports
+append observed policy and priority to the existing lifetime fields. The NUMA
+observation accepts exact PID and start ticks in GTK, CLI and terminal, reports
+mapping coverage, and rejects changing effective masks. Workload control reports
+requested and effective memory nodes separately. Two new terminal views expose
+NUMA and Accelerator Health; `processes tui --vendor` opts into NVIDIA queries.
+
+NVLink paired data payload rates require stable active link evidence, GPU UUID,
+local PCI identity, driver version, remote PCI address and remote port. Missing
+or inconsistent evidence and counter regression suppress rates; nominal bandwidth
+is not measured throughput. Optional accelerator history retains numeric,
+identity-validated Intel VPU measurements and NVLink payload observations using
+the existing history database, with separate counter/rate semantics. AMD XDNA
+firmware and device metadata are read when the bound driver exposes them; no
+unsupported device utilization is inferred. See the
+[qualification report](docs/specialist-closure-qualification.md).
+
+### Accelerator accounting reliability (0.37.0)
+
+NVLink throughput requires both valid transmit and receive counters at both
+observations of a stable active link. Repeated fields are ambiguous even when
+one value is malformed. Incomplete directions, missing active endpoints and
+counter resets produce coverage warnings rather than partial rate pairs.
+Available raw counters remain visible. Error counters are retained only with
+verified endpoint identities; the vendor-health and optional accelerator
+history collectors use the same boot-qualified series. See the
+[qualification report](docs/accelerator-reliability-qualification.md).
+
+### Extended specialist accounting (0.38.0)
+
+Optional XDNA client allocation and busy-time observations, QAIC channel states
+and Gaudi clock observations are available through the existing Accelerators
+provider. Visible client sums are not device-wide memory totals or utilization.
+Periodic hardware-counter history can rotate up to sixteen explicit host,
+CPU, process-lifetime and cgroup targets, using the same fixed read-only perf
+backend. See [specialist accounting qualification](docs/extended-specialist-accounting-qualification.md)
+and [server history](docs/server-history.md) for configuration and limitations.

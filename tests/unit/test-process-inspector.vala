@@ -114,10 +114,12 @@ namespace Processes.Tests {
         var limit = (InspectionRecord) limits.rows.get_item (0);
         assert (limit.cell (0) == "Max open files" && limit.cell (1) == "64");
         var before = new InspectionTable (2, "header\n42\tS\t10\t0\t1\t—\tworker\t12\n");
-        var after = new InspectionTable (2, "header\n42\tS\t20\t0\t1\t—\tworker\t12\n" +
+        var after = new InspectionTable (2, "header\n42\tS\t20\t0\t1\t—\tworker\t12\tReal-time FIFO\t2\n" +
             "43\tS\t30\t0\t1\t—\tnew\t13\n");
         after.apply_thread_rates (before, 1.0);
         assert (((InspectionRecord) after.rows.get_item (0)).cell (8) != "—");
+        assert (((InspectionRecord) after.rows.get_item (0)).cell (9) == "Real-time FIFO");
+        assert (((InspectionRecord) after.rows.get_item (0)).cell (10) == "2");
         assert (((InspectionRecord) after.rows.get_item (1)).cell (8) == "—");
         assert (!PackageCatalog.valid_path ("/usr/bin/*"));
         assert (PackageCatalog.valid_path ("/usr/bin/example"));

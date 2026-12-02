@@ -205,6 +205,15 @@ namespace Processes.Tests {
         DrmReader.parse (prefix + "drm-cycles-render: 200\ndrm-total-cycles-render: 1400\n",
             cycles_next);
         assert (cycles_next.graphics_usage (cycles_first, 2) == 25);
+        var xdna_first = new DrmObservation ();
+        var xdna_next = new DrmObservation ();
+        var xdna = "drm-driver: amdxdna_accel_driver\ndrm-pdev: 0000:01:00.0\ndrm-client-id: 7\n";
+        DrmReader.parse (xdna + "drm-engine-amdxdna_accel_driver: 100000000 ns\n",
+            xdna_first);
+        DrmReader.parse (xdna + "drm-engine-amdxdna_accel_driver: 600000000 ns\n",
+            xdna_next);
+        assert (xdna_next.graphics_usage (xdna_first, 2, true) == 25);
+        assert (xdna_next.graphics_usage (xdna_first, 2) < 0);
     }
 
     /** Validates vendor decoding independently of a proprietary driver. */

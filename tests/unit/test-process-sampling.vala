@@ -25,6 +25,13 @@ namespace Processes.Tests {
         assert (sample.cpu_ticks == 50);
         assert (sample.nice_value == 5);
         assert (sample.policy == 5);
+        assert (sample.scheduling_policy_text () == "Idle");
+        sample.policy = 1;
+        assert (sample.scheduling_policy_text () == "Real-time FIFO");
+        sample.policy = 2;
+        assert (sample.scheduling_policy_text () == "Real-time round-robin");
+        sample.policy = -1;
+        assert (sample.scheduling_policy_text () == "Unavailable");
         assert (sample.resident_bytes == 3 * Native.page_size ());
         assert (sample.cpu_percent < 0 && sample.disk_rate < 0);
         assert (ProcfsReader.parse_stat (43, stat_fixture (42, 1, 100, 50), 1000) == null);

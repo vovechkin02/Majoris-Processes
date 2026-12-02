@@ -43,7 +43,7 @@ namespace Processes {
         }
 
         /** Writes one process row without command-line arguments or environment values. */
-        public void process (ProcessSample sample) {
+        public void process (ProcessSample sample, bool shared = false) {
             builder.begin_object ();
             integer ("pid", sample.record.identity.pid);
             text ("start_time_ticks", sample.record.identity.start_time_ticks.to_string ());
@@ -62,7 +62,61 @@ namespace Processes {
             number ("gpu_percent", sample.gpu_percent);
             number ("estimated_cpu_package_watts", sample.energy_watts);
             integer ("threads", sample.thread_count);
+            if (shared) {
+                presentation (sample);
+            }
             builder.end_object ();
+        }
+
+        /** Exports display-only fields for the opt-in private process cache, never arguments or environment. */
+        private void presentation (ProcessSample sample) {
+            text ("app_id", sample.app_id);
+            text ("app_name", sample.app_name);
+            var themed = sample.app_icon as ThemedIcon;
+            if (themed != null) {
+                unowned string[] names = themed.get_names ();
+                text ("app_icon", names.length > 0 ? names[0] : "");
+            } else {
+                text ("app_icon", "");
+            }
+            text ("executable", sample.executable);
+            text ("package_name", sample.package_name);
+            text ("architecture", sample.architecture);
+            text ("affinity", sample.affinity);
+            text ("context_switches", sample.context_switches);
+            text ("gids", sample.gids);
+            text ("capabilities", sample.capabilities);
+            text ("seccomp", sample.seccomp);
+            builder.set_member_name ("nice");
+            builder.add_int_value (sample.nice_value);
+            text ("cpu_ticks", sample.cpu_ticks.to_string ());
+            integer ("policy", sample.policy);
+            integer ("session_id", sample.session_id);
+            integer ("user_ticks", sample.user_ticks);
+            integer ("system_ticks", sample.system_ticks);
+            integer ("last_cpu", sample.last_cpu);
+            integer ("virtual_bytes", sample.virtual_bytes);
+            integer ("peak_bytes", sample.peak_bytes);
+            integer ("swap_bytes", sample.swap_bytes);
+            integer ("read_bytes", sample.read_bytes);
+            integer ("write_bytes", sample.write_bytes);
+            integer ("read_calls", sample.read_calls);
+            integer ("write_calls", sample.write_calls);
+            integer ("nvml_memory", sample.nvml_memory);
+            number ("accelerator_percent", sample.accelerator_percent);
+            number ("drm_local_bytes", sample.drm.resident_bytes (true));
+            number ("drm_system_bytes", sample.drm.resident_bytes (false));
+            builder.set_member_name ("graphics_clients");
+            builder.begin_object ();
+            sample.graphics.copy_observations ().foreach ((key, value) => {
+                number (key, (double) value);
+            });
+            builder.end_object ();
+            if (sample.network_scope != null) {
+                text ("scope_path", sample.network_scope.path);
+                text ("scope_invocation", sample.network_scope.invocation);
+                number ("scope_rate", sample.network_scope.rate);
+            }
         }
 
         /** Writes one metric with its stable resource identity and units. */
@@ -95,11 +149,15 @@ namespace Processes {
         }
 
         /** Writes a login-manager row with coverage counts for partial measurements. */
-        public void user (UserRecord record) {
+        public void user (UserRecord record, string identity = "") {
             builder.begin_object ();
             integer ("uid", record.uid);
             text ("name", record.name);
             text ("session", record.session);
+            text ("target", record.session == "" ? "uid:" + record.uid.to_string () :
+                "session:" + record.session);
+            text ("identity", identity);
+            text ("description", record.description);
             text ("state", record.state);
             integer ("processes", record.accounted ? (int64) record.processes.length : -1);
             number ("cpu_percent", record.cpu_count > 0 ? record.cpu : -1);
@@ -109,6 +167,32 @@ namespace Processes {
             integer ("cpu_observations", record.cpu_count);
             integer ("memory_observations", record.memory_count);
             integer ("disk_observations", record.disk_count);
+            builder.end_object ();
+        }
+
+        /** Writes a startup entry without executing or exposing its original file contents. */
+        public void startup (StartupRecord record, string identity) {
+            builder.begin_object ();
+            text ("target", record.id);
+            text ("identity", identity);
+            text ("name", record.name);
+            text ("source", record.service == null ? "xdg" : "systemd-user");
+            text ("path", record.path);
+            text ("command", record.command);
+            text ("status", record.status);
+            text ("impact", record.impact ());
+            text ("measurement", record.measurement);
+            builder.set_member_name ("user_local");
+            builder.add_boolean_value (record.user_local);
+            builder.end_object ();
+        }
+
+        /** Writes a confirmed administrative request result without implying final state. */
+        public void operation_result (string target, string action) {
+            builder.begin_object ();
+            text ("target", target);
+            text ("action", action);
+            text ("status", "request completed");
             builder.end_object ();
         }
 
@@ -143,10 +227,23 @@ namespace Processes {
         }
 
         /** Closes the envelope and serializes one JSON document. */
-        public string finish (string? accounting_cursor = null) {
+        public string finish (string? accounting_cursor = null, ProcessSnapshot? process_scan = null,
+            bool shared = false) {
             builder.end_array ();
             if (accounting_cursor != null) {
                 text ("accounting_cursor", accounting_cursor);
+            }
+            if (process_scan != null) {
+                integer ("candidates", process_scan.candidates);
+                integer ("logical_cpus", process_scan.logical_cpus);
+                integer ("memory_total", (int64) process_scan.memory_total);
+                integer ("memory_available", process_scan.memory_available);
+                number ("host_cpu_percent", process_scan.cpu_percent);
+                if (shared) {
+                    integer ("presentation_version", 1);
+                    builder.set_member_name ("graphics_limited");
+                    builder.add_boolean_value (process_scan.graphics_limited);
+                }
             }
             builder.end_object ();
             var generator = new Json.Generator ();

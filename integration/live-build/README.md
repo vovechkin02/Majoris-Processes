@@ -11,9 +11,9 @@ approved licensing and the build has passed the release gates, stage the trusted
 binary packages into the configured ISO builder tree (core plus desktop for a consumer ISO):
 
 ```sh
-python3 -B tools/stage_iso.py /path/to/majoris-processes-core_0.29.0_amd64.deb \
+python3 -B tools/stage_iso.py /path/to/majoris-processes-core_0.30.0_amd64.deb \
     /path/to/majoris-iso-builder --architecture amd64 --sha256 TRUSTED_CORE_SHA256
-python3 -B tools/stage_iso.py /path/to/majoris-processes_0.29.0_amd64.deb \
+python3 -B tools/stage_iso.py /path/to/majoris-processes_0.30.0_amd64.deb \
     /path/to/majoris-iso-builder --architecture amd64 --sha256 TRUSTED_DESKTOP_SHA256
 ```
 

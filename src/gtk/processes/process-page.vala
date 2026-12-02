@@ -53,6 +53,12 @@ namespace Processes {
         private ProcessActions actions = new ProcessActions ();
         /** Last successfully published sample. Accessed only on the GTK context. */
         private ProcessSnapshot? snapshot;
+        /** Explicit live mode lasts until the user resumes sharing or leaves the page. */
+        private bool live_mode;
+        /** Bypasses the coordinator's short live reuse window after an explicit refresh. */
+        private bool force_next_live;
+        /** Blocks target actions until an explicitly requested fresh live scan completes. */
+        private bool live_refresh_pending;
         /** Active scan cancellation, if present. */
         private Cancellable? scan_request;
         /** Sampling timer, removed whenever the page is unmapped. */
@@ -109,6 +115,13 @@ namespace Processes {
         /** Applies the preferences that affect the current process view. */
         private void preference_changed (string key) {
             switch (key) {
+                case "shared-processes":
+                    live_mode = !settings.get_boolean ("shared-processes");
+                    live_refresh_pending = false;
+                    force_next_live = false;
+                    scan_request?.cancel ();
+                    refresh ();
+                    break;
                 case "process-refresh":
                     schedule_timer ();
                     break;
@@ -135,7 +148,7 @@ namespace Processes {
             filter.selected = 0;
             search.text = "";
             pending_focus = identity;
-            refresh ();
+            refresh_live ();
         }
 
         /** Filters to an observed cgroup subtree without interpreting PIDs as action targets. */
@@ -171,6 +184,11 @@ namespace Processes {
             }
             if (get_mapped ()) {
                 timer_id = Timeout.add_seconds (settings.get_uint ("process-refresh"), () => {
+                    if (snapshot != null && snapshot.shared &&
+                        get_monotonic_time () - snapshot.time_us > 45000000) {
+                        summary.label = "Cached process observation is stale; waiting for a fresh scan. " +
+                            "Actions require live observations.";
+                    }
                     if (get_monotonic_time () >= next_automatic_us) {
                         refresh ();
                     }
@@ -182,6 +200,9 @@ namespace Processes {
         /** Stops periodic work and invalidates in-flight scans before hiding the page. */
         public override void unmap () {
             generation++;
+            live_mode = false;
+            force_next_live = false;
+            live_refresh_pending = false;
             if (timer_id != 0) {
                 Source.remove (timer_id);
                 timer_id = 0;
@@ -205,6 +226,19 @@ namespace Processes {
             base.dispose ();
         }
 
+        /** Switches to live observations without automatically replaying a cached action. */
+        private void refresh_live () {
+            if (live_refresh_pending && scan_request != null) {
+                return;
+            }
+            live_mode = true;
+            live_refresh_pending = true;
+            force_next_live = true;
+            scan_request?.cancel ();
+            summary.label = "Collecting live process details; select targets again after refresh…";
+            refresh ();
+        }
+
         /** Runs a procfs scan off the main context and publishes its result through an idle. */
         private void refresh () {
             if (!get_mapped () || scan_request != null) {
@@ -216,26 +250,51 @@ namespace Processes {
             int64 started_us = get_monotonic_time ();
             int64 baseline_max_us = 2 * (int64) settings.get_uint ("process-refresh") * 1000000 +
                 30000000;
+            bool reuse = settings.get_boolean ("shared-processes") && !live_mode && pending_focus == null;
+            bool force_live = force_next_live;
+            force_next_live = false;
             new Thread<void*> ("process-sampler", () => {
                 ProcessSnapshot? result = null;
                 string failure = "";
                 try {
-                    result = coordinator.collect_processes (request, baseline_max_us);
+                    if (reuse) {
+                        result = SharedProcesses.read (request);
+                    }
+                    if (result == null) {
+                        result = coordinator.collect_processes (request, baseline_max_us, force_live);
+                    }
                 } catch (Error error) {
                     failure = error.message;
                 }
                 Idle.add (() => {
                     scan_request = null;
+                    if (request.is_cancelled () && get_mapped ()) {
+                        refresh ();
+                        return Source.REMOVE;
+                    }
                     if (requested_generation == generation && !request.is_cancelled () &&
                         get_mapped ()) {
                         int64 elapsed_us = get_monotonic_time () - started_us;
                         next_automatic_us = get_monotonic_time () +
                             int64.min (30000000, 2 * elapsed_us);
+                        if (result != null && result.shared &&
+                            (live_mode || pending_focus != null ||
+                             !settings.get_boolean ("shared-processes"))) {
+                            refresh ();
+                            return Source.REMOVE;
+                        }
+                        live_refresh_pending = false;
                         if (result != null) {
-                            snapshot = result;
-                            rebuild ();
+                            if (result.shared && snapshot != null && snapshot.shared &&
+                                snapshot.time_us == result.time_us) {
+                                update_summary (snapshot);
+                            } else {
+                                snapshot = result;
+                                rebuild ();
+                            }
                         } else {
                             snapshot = null;
+                            actions_button.sensitive = true;
                             summary.label = "Process scan failed: " + failure;
                             var empty = new ProcessSnapshot (get_monotonic_time ());
                             table.replace (new ListStore (typeof (ProcessRow)),
@@ -270,8 +329,19 @@ namespace Processes {
                 ProcessViewModel.sort_key (sort_column.selected, advanced), descending.active, keys);
             table.replace (model.build (grouping.selected), keys, current,
                 grouping.selected == ProcessViewModel.FLAT);
+            actions_button.sensitive = true;
+            update_summary (current, focus_status);
+        }
+
+        /** Updates freshness without reconciling an unchanged immutable inventory. */
+        private void update_summary (ProcessSnapshot current, string focus_status = "") {
             summary.label = "%u of %u observed PIDs validated · — unavailable · ≥ partial total".printf (
                 current.samples.size (), current.candidates) +
+                (current.shared ? " · Cached read-only (%.0fs old%s; %u source rows; no live window/arguments)".printf (
+                    (get_monotonic_time () - current.time_us) / 1000000.0,
+                    get_monotonic_time () - current.time_us > 45000000 ? ", stale" : "",
+                    current.shared_rows) : "") +
+                (current.shared_incomplete ? " · Incomplete inventory; group totals are partial" : "") +
                 (current.graphics_limited ? " · Graphics descriptor budget reached" : "") + focus_status +
                 (action_status == "" ? "" : " · " + action_status);
         }
@@ -303,7 +373,8 @@ namespace Processes {
                 add_action (group, menu, "details", "Go to Details");
             }
             add_action (group, menu, "run", "Run new task…");
-            add_action (group, menu, "refresh", "Refresh");
+            add_action (group, menu, "refresh", "Refresh live for actions");
+            add_action (group, menu, "resume-shared", "Resume shared observations");
             insert_action_group ("process", group);
             actions_button.menu_model = menu;
         }
@@ -324,6 +395,13 @@ namespace Processes {
 
         /** Dispatches only internal action identifiers from the page's fixed action menu. */
         private void on_action (string id) {
+            if ((snapshot == null || snapshot.shared || live_refresh_pending) && id != "refresh" && id != "resume-shared" &&
+                id != "run" && id != "system-diagnostics" && id != "inhibitors") {
+                refresh_live ();
+                notify_user ("Cached observations cannot authorize actions. A live refresh was requested; " +
+                    "review the refreshed selection and repeat the operation.");
+                return;
+            }
             switch (id) {
                 case "end":
                     confirm_signal ("End selected tasks", ProcessActions.TERMINATE, false);
@@ -393,6 +471,13 @@ namespace Processes {
                     run_task ();
                     break;
                 case "refresh":
+                    refresh_live ();
+                    break;
+                case "resume-shared":
+                    live_mode = false;
+                    force_next_live = false;
+                    live_refresh_pending = false;
+                    scan_request?.cancel ();
                     refresh ();
                     break;
             }
@@ -401,7 +486,7 @@ namespace Processes {
         /** Shows a confirmation with frozen lifetime targets and an explicit authorization choice. */
         private void confirm_signal (string title, int operation, bool descendants) {
             var current = snapshot;
-            if (current == null || action_busy) {
+            if (current == null || current.shared || live_refresh_pending || action_busy) {
                 return;
             }
             var targets = actions.targets (current, table.selected_keys (), descendants);
@@ -483,7 +568,7 @@ namespace Processes {
         /** Returns one selected lifetime or explains why the action cannot be performed. */
         private ProcessSample? require_single () {
             var current = snapshot;
-            if (current == null || action_busy) {
+            if (current == null || current.shared || live_refresh_pending || action_busy) {
                 return null;
             }
             var sample = table.single_sample (current);
@@ -506,10 +591,15 @@ namespace Processes {
                 identity.pid, sample.record.name) +
                 "Linux numeric-PID scheduling APIs cannot guarantee atomic lifetime validation. " +
                 "Changes are not atomic; failure may leave earlier threads modified. No escalation.";
+            if (operation == 5) {
+                message += "\nObserved leader policy: " + sample.scheduling_policy_text () +
+                    ". Restore normal also affects observed ordinary threads; requires matching credentials.";
+            }
             var dialog = new Adw.MessageDialog (get_root () as Gtk.Window, titles[operation],
                 message);
             var entry = new Gtk.Entry ();
-            var policies = new Gtk.DropDown.from_strings ({ "Normal", "Batch", "Idle" });
+            var policies = new Gtk.DropDown.from_strings ({ "Normal", "Batch", "Idle",
+                "Restore normal (including real-time threads)" });
             if (operation == 5) {
                 dialog.extra_child = policies;
             }
@@ -556,11 +646,12 @@ namespace Processes {
                         }
                     }
                 }
-                int[] policy_values = { 0, 3, 5 };
+                int[] policy_values = { 0, 3, 5, 0 };
                 if (operation == 5 && policies.selected >= policy_values.length) {
                     return;
                 }
                 int policy = operation == 5 ? policy_values[policies.selected] : 0;
+                bool restore = operation == 5 && policies.selected == 3;
                 action_busy = true;
                 new Thread<void*> ("thread-scheduling", () => {
                     int result;
@@ -569,7 +660,8 @@ namespace Processes {
                     } else if (operation == 1) {
                         result = Native.set_affinity (identity.pid, identity.start_time_ticks, text);
                     } else if (operation == 5) {
-                        result = Native.set_scheduler (identity.pid, identity.start_time_ticks, policy);
+                        result = restore ? Native.set_realtime (identity.pid, identity.start_time_ticks, 0, 0) :
+                            Native.set_scheduler (identity.pid, identity.start_time_ticks, policy);
                     } else if (operation == 4) {
                         result = Native.set_io_priority (identity.pid,
                             identity.start_time_ticks, io_class, value);
@@ -596,7 +688,7 @@ namespace Processes {
         /** Selects one observed window lifetime, including an application group with one window-owning process. */
         private ProcessSample? window_target () {
             var current = snapshot;
-            if (current == null || action_busy) {
+            if (current == null || current.shared || live_refresh_pending || action_busy) {
                 return null;
             }
             ProcessSample? target = null;
@@ -746,6 +838,11 @@ namespace Processes {
 
         /** Opens a transient inspector; sensitive sections are loaded only on demand. */
         private void present_properties (ProcessSample sample) {
+            if (snapshot == null || snapshot.shared || live_refresh_pending) {
+                refresh_live ();
+                notify_user ("Review the refreshed live process before opening properties.");
+                return;
+            }
             var window = new ProcessProperties (get_root () as Gtk.Window,
                 sample.record.identity, sample.record.name);
             window.present ();

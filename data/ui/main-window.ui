@@ -285,6 +285,12 @@
                                                             </object>
                                                         </child>
                                                         <child>
+                                                            <object class="AdwSwitchRow" id="shared_processes">
+                                                                <property name="title">Reuse personal monitor process snapshots</property>
+                                                                <property name="subtitle">Processes and Details; refresh live before management</property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
                                                             <object class="AdwSwitchRow" id="resource_heatmaps">
                                                                 <property name="title">Resource usage shading</property>
                                                             </object>

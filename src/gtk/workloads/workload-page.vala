@@ -475,9 +475,34 @@ namespace Processes {
                 string? output;
                 string? errors;
                 yield child.communicate_utf8_async (null, null, out output, out errors);
-                status.label = child.get_successful () ?
-                    "Systemd accepted the operation. Refresh to verify effective settings." :
-                    "Operation failed: " + (errors ?? "Unknown error");
+                if (!child.get_successful ()) {
+                    status.label = "Operation failed: " + (errors ?? "Unknown error");
+                } else {
+                    status.label = "Systemd accepted the operation. Refresh to verify effective settings.";
+                    try {
+                        var parser = new Json.Parser ();
+                        parser.load_from_data (output ?? "");
+                        unowned Json.Array rows = parser.get_root ().get_object ().get_array_member ("rows");
+                        if (rows.get_length () == 1) {
+                            unowned Json.Object row = rows.get_object_element (0);
+                            if (row.has_member ("requested_memory_nodes")) {
+                                if (row.get_null_member ("effective_memory_nodes")) {
+                                    status.label = "Systemd accepted NUMA settings; effective mask unavailable.";
+                                } else {
+                                    status.label = "Requested nodes: %s · Effective nodes: %s".printf (
+                                        row.get_string_member ("requested_memory_nodes"),
+                                        row.get_string_member ("effective_memory_nodes"));
+                                    if (!row.get_null_member ("memory_nodes_match") &&
+                                        !row.get_boolean_member ("memory_nodes_match")) {
+                                        status.label += " · Effective mask differs from request.";
+                                    }
+                                }
+                            }
+                        }
+                    } catch (Error error) {
+                        status.label += " Readback unavailable.";
+                    }
+                }
             } catch (Error error) {
                 status.label = error.message;
             }

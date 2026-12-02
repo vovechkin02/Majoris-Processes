@@ -123,3 +123,13 @@ in the collector's own network namespace. Foreign namespaces and unidentifiable
 interfaces retain cumulative counters only. No namespace entry or additional
 permissions are requested. The remaining shared-namespace attribution caveat
 still applies. Existing retained historical rates are not rewritten.
+
+
+## Headless administration parity (0.31.0)
+
+The containerd adapter supports a graceful `stop` request for a verified running
+namespaced task. It sends SIGTERM to the task's init process, not to an arbitrary
+host PID, through the existing local `ctr` endpoint. It does not wait for exit,
+force-stop, delete or create a task. Pause/resume remain available. The earlier
+0.22.0 read-only containerd and nspawn freezer limitations describe that older
+release, not the current capability set.

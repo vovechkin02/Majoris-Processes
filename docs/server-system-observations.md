@@ -73,3 +73,38 @@ public utility documentation:
 - https://man7.org/linux/man-pages/man5/proc_pid_net.5.html
 - https://docs.nvidia.com/deploy/nvidia-smi/
 - https://docs.nvidia.com/datacenter/tesla/mig-user-guide/latest/getting-started-with-mig.html
+
+
+## Specialist observation parity (0.36.0)
+
+`processes numa --numa-pid PID --numa-start-ticks TICKS` reports effective process
+masks, mapping policies and page-size coverage. GTK NUMA and Memory accepts both
+fields or neither for host NUMA; the terminal NUMA view accepts `t` then
+`host` or `pid PID TICKS`. The process mapping scan is not an atomic view of all
+allocations; changed masks or missing lifetime evidence invalidate the observation.
+Workload inventory reports configured and effective cpuset masks. Confirmed
+`AllowedMemoryNodes` changes report requested mask, effective mask and equality
+when the same workload lifetime can be read back.
+
+`processes accelerators --vendor` and `processes tui --vendor` optionally query
+NVIDIA data. The GTK Accelerator Health vendor checkbox enables the same provider.
+The provider derives an interval rate only with matching local UUID, PCI identity,
+driver version, active link state, remote PCI/port and monotonic counters.
+A reset, topology change, unsupported driver response, or exhausted deadline
+can prevent a rate. No device controls or counter reset requests are issued.
+Intel VPU numeric measurements and AMD XDNA model/type/firmware are optional
+read-only observations. AMD host utilization is not inferred from firmware data.
+
+
+## NVLink accounting reliability (0.37.0)
+
+The fixed read-only vendor queries bracket payload and error observations with
+active topology evidence. Each rate pair requires valid, unambiguous transmit
+and receive readings in both samples and an unchanged qualified endpoint.
+Repeated field occurrences, including malformed or overflowing values, invalidate
+the corresponding counter. Missing directions, unresolved active endpoints,
+changed topology and resets generate coverage warnings. Available raw values
+remain observable without a fabricated rate. Error observations can qualify
+independently when payload queries are unsupported. Only counters with matching
+endpoint evidence receive a `device_identity` for retention. No new command,
+privileged operation, dependency or protocol version is required.

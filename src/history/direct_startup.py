@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 
+from application_identity import autostart_executables, caller_owned
 from device_history import StartupObservation, STARTUP_WINDOW_US
 from scope_accounting import unit_for_path
 
@@ -58,13 +59,14 @@ def collect_direct(processes: dict, boot: str, login_us: int, now_us: int,
                    boot_us: int, clock_ticks: int, uid: int, session_id: str,
                    root: Path = Path("/proc"),
                    roots: list[Path] | None = None) -> list[StartupObservation]:
-    """Retain marked session processes only; the first 15 seconds are not readiness."""
+    """Retain marked launches or unique literal command candidates, never readiness."""
     if (not re.fullmatch(r"[0-9a-f-]{36}", boot) or clock_ticks <= 0 or
             not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", session_id) or
             not 0 <= now_us - login_us <= STARTUP_WINDOW_US):
         return []
     roots = configuration_roots() if roots is None else roots
     result = []
+    inferred = None
     candidates = 0
     for pid, process in processes.items():
         # Match the login slice or an explicitly marked user-manager application scope.
@@ -88,10 +90,31 @@ def collect_direct(processes: dict, boot: str, login_us: int, now_us: int,
         try:
             if directory.stat().st_uid != uid:
                 continue
-            with (directory / "environ").open("rb") as stream:
-                source = startup_source(stream.read(MAX_ENV_BYTES + 1), pid, roots)
-            if source is None:
-                continue
+            try:
+                with (directory / "environ").open("rb") as stream:
+                    source = startup_source(stream.read(MAX_ENV_BYTES + 1), pid, roots)
+            except OSError:
+                source = None
+            marked = source is not None
+            if not marked:
+                if not caller_owned(directory, uid):
+                    continue
+                # Match only a unique effective entry with a literal executable.
+                # This is evidence of a candidate launch, not proof of autostart.
+                if inferred is None:
+                    inferred = autostart_executables(roots)
+                with (directory / "cmdline").open("rb") as stream:
+                    command = stream.read(MAX_ENV_BYTES + 1)
+                if len(command) > MAX_ENV_BYTES or not command.endswith(b"\0"):
+                    continue
+                try:
+                    argv = command[:-1].decode("utf-8", "strict").split("\0")
+                except UnicodeError:
+                    continue
+                matches = inferred.get((os.path.realpath(process.image), tuple(argv[1:])), [])
+                if len(matches) != 1 or not session_match:
+                    continue
+                source = matches[0]
             with (directory / "stat").open("r", encoding="utf-8", errors="replace") as stream:
                 stat = stream.read(8192)
             closing = stat.rfind(")")
@@ -100,14 +123,21 @@ def collect_direct(processes: dict, boot: str, login_us: int, now_us: int,
                     os.readlink(directory / "exe") != process.image or
                     directory.stat().st_uid != uid):
                 continue
+            if not marked:
+                with (directory / "cmdline").open("rb") as stream:
+                    if stream.read(MAX_ENV_BYTES + 1) != command:
+                        continue
+                if not caller_owned(directory, uid):
+                    continue
         except OSError:
             continue
         result.append(StartupObservation(boot, login_us, "direct:" + Path(source).name,
                                          f"{pid}:{process.start}", source,
                                          process.ticks * 1_000_000_000 // clock_ticks,
                                          process.read, process.write, age_us,
-                                         "direct-marked-app-scope" if manager_scope else
-                                         "direct-marked-observation"))
+                                         ("direct-marked-app-scope" if manager_scope else
+                                          "direct-marked-observation") if marked else
+                                         "direct-executable-candidate"))
     # Do not conflate two direct launches or claim that their resource totals are complete.
     counts = {}
     for observation in result:

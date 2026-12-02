@@ -1,0 +1,3 @@
+{"provider": "connections", "median_ms": 1013.127, "max_ms": 1119.056, "rows_min": 49, "rows_max": 49, "warning_or_continuation_samples": 3, "samples": 3, "row_limit": 128}
+{"provider": "workloads", "median_ms": 1380.239, "max_ms": 1820.61, "rows_min": 1, "rows_max": 1, "warning_or_continuation_samples": 3, "samples": 3, "row_limit": 64}
+{"provider": "proportional-memory", "median_ms": 975.896, "max_ms": 982.201, "rows_min": 1, "rows_max": 1, "warning_or_continuation_samples": 0, "samples": 3, "row_limit": 128}

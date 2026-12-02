@@ -20,6 +20,15 @@ namespace Processes {
             this.sent = sent;
         }
 
+        /** Reconstructs a display-only interval without providing a counter baseline. */
+        public ScopeNetwork.cached (string path, string invocation, double rate) {
+            this.path = path;
+            this.invocation = invocation;
+            this.received = -1;
+            this.sent = -1;
+            this.rate = rate;
+        }
+
         /** Calculates the observed interval only for the same unit invocation. */
         public void calculate (ScopeNetwork? old, double seconds) {
             if (old == null || old.invocation != invocation || old.path != path ||

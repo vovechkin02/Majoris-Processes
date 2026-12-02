@@ -14,7 +14,7 @@ VIEWS = (
     ('Services', ('service-details',), 'service-details',
      ('resource', 'value', 'SubState', 'NRestarts', 'MemoryCurrent', 'TasksCurrent')),
     ('Users', ('users',), 'users', ('uid', 'name', 'session', 'state', 'processes', 'cpu_percent', 'resident_bytes')),
-    ('Workloads', ('workloads',), 'workloads', ('path', 'cpu_percent_one_core', 'memory.current', 'pids.current')),
+    ('Workloads', ('workloads',), 'workloads', ('path', 'cpu_percent_one_core', 'memory.current', 'pids.current', 'cpuset.mems.effective')),
     ('Connections', ('connections',), 'connections', ('protocol', 'local', 'remote', 'state', 'owners')),
     ('Containers / VMs', ('containers',), 'containers', ('resource', 'metric', 'value', 'target')),
     ('System Events', ('system-events',), 'system-events', ('resource', 'metric', 'value')),
@@ -34,6 +34,16 @@ VIEWS = (
      ('resource', 'metric', 'value', 'unit', 'detail')),
     ('Latest Measurements', ('metrics',), 'metrics',
      ('resource', 'metric', 'value', 'unit', 'age_seconds', 'stale')),
+    ('App History', ('app-history', 'report-json', '7'), 'app-history',
+     ('name', 'cpu_seconds', 'average_rss_bytes', 'read_bytes', 'write_bytes')),
+    ('Startup Apps', ('startup',), 'startup', ('target', 'name', 'source', 'status', 'impact')),
+    ('Personal Health Rules', ('health-config',), 'health-config', ('resource', 'metric', 'value')),
+    ('Application Unit History', ('app-history', 'unit-report-json', '7'), 'app-history',
+     ('unit', 'observed_application_id', 'cpu_seconds', 'read_bytes', 'write_bytes',
+      'unit_ip_received_bytes', 'unit_ip_sent_bytes')),
+    ('NUMA and Memory', ('numa',), 'numa', ('resource', 'metric', 'value', 'unit', 'detail')),
+    ('Accelerator Health', ('accelerators',), 'accelerators',
+     ('resource', 'metric', 'value', 'unit', 'detail')),
 )
 INSPECTION_SECTIONS = ('general', 'resources', 'threads', 'files', 'maps', 'network',
                        'security', 'limits', 'diagnostics')
@@ -44,6 +54,18 @@ def target_arguments(kind: str, text: str) -> list[str]:
     if len(text) > 4096:
         raise ValueError('Target is too long')
     words = shlex.split(text)
+    if kind == 'app-history':
+        if len(words) == 2 and words[0] == 'days' and words[1] in ('0', '1', '7', '30', '90'):
+            return [words[1]]
+        raise ValueError('Use days 0, 1, 7, 30, or 90 (0 = all retained history)')
+    if kind == 'numa':
+        if words == ['host']:
+            return []
+        if len(words) == 3 and words[0] == 'pid':
+            if row_identity({'pid': bounded_decimal(words[1], 1, 2**31 - 1),
+                             'start_time_ticks': words[2]}) is not None:
+                return ['--numa-pid=' + words[1], '--numa-start-ticks=' + words[2]]
+        raise ValueError('Use host or pid PID TICKS')
     if kind == 'hardware-counters':
         if words == ['host']:
             return []
@@ -77,7 +99,7 @@ def target_arguments(kind: str, text: str) -> list[str]:
             bounded_decimal(value, 0, 2**32 - 2)
         elif key == 'limit':
             bounded_decimal(value, 1, 4096)
-        elif key == 'group' and value not in ('uid', 'workload', 'service', 'application'):
+        elif key == 'group' and value not in ('uid', 'workload', 'service', 'application', 'desktop-application'):
             raise ValueError('Unknown PSS grouping')
         elif key == 'cgroup':
             validate_path(value)
@@ -118,6 +140,15 @@ def management_request(view: int, row: dict, text: str) -> tuple[list[str], str]
         target = row_identity(row)
         if target and action in ('nice', 'affinity', 'io-priority', 'scheduler') and len(words) == 2:
             return [action, str(target[0]), target[1], words[1], '--yes'], action
+        if target and action == 'limit' and len(words) == 3:
+            bounded_decimal(words[2], 0, 2**63 - 1)
+            return ['resource-limit', str(target[0]), target[1], words[1], words[2], '--yes'], 'resource-limit'
+    elif view == 3:
+        target = row.get('target', '')
+        identity = row.get('identity', '')
+        allowed = ('terminate-user',) if target.startswith('uid:') else ('lock', 'activate', 'terminate')
+        if (identity and target.startswith(('uid:', 'session:')) and action in allowed and len(words) == 1):
+            return ['session-control', target, identity, action, '--yes'], 'session-control'
     elif view == 2:
         if (row.get('target') and row.get('identity') and row.get('manager') in ('system', 'user')
                 and action in ('start', 'stop', 'restart', 'reload', 'reset-failed', 'enable',
@@ -131,17 +162,35 @@ def management_request(view: int, row: dict, text: str) -> tuple[list[str], str]
         if row.get('path') and row.get('identity') and row.get('unit'):
             if action in ('freeze', 'thaw') and len(words) == 1:
                 return ['workload-control', row['path'], row['identity'], action, '--yes'], 'workload-control'
-            if action == 'set' and len(words) == 3:
-                return ['workload-control', row['path'], row['identity'], action, '--yes',
-                        '--property=' + words[1], '--value=' + words[2]], 'workload-control'
+            if action in ('set', 'set-persistent') and len(words) == 3:
+                arguments = ['workload-control', row['path'], row['identity'], 'set', '--yes',
+                             '--property=' + words[1], '--value=' + words[2]]
+                if action == 'set-persistent':
+                    arguments.append('--persistent')
+                return arguments, 'workload-control'
     elif view == 6:
         if (row.get('target') and row.get('identity') and row.get('runtime') in
                 ('docker', 'docker-rootless', 'podman', 'libvirt-system', 'libvirt-session', 'nspawn', 'containerd')
                 and action in ('start', 'stop', 'restart', 'pause', 'resume') and len(words) == 1
                 and (row['runtime'] != 'nspawn' or action in ('stop', 'restart', 'pause', 'resume'))
-                and (row['runtime'] != 'containerd' or action in ('pause', 'resume'))):
+                and (row['runtime'] != 'containerd' or action in ('stop', 'pause', 'resume'))):
             return ['runtime-control', '--target=' + row['target'], '--identity=' + row['identity'],
                     '--runtime=' + row['runtime'], '--action=' + action, '--yes'], 'runtime-control'
+    elif view == 17:
+        if (action == 'edit' and row.get('source') == 'xdg' and row.get('target')
+                and row.get('identity')):
+            fields = shlex.split(text)
+            if len(fields) == 3 and fields[1] and fields[2]:
+                return ['startup-control', row['target'], row['identity'], action,
+                        fields[1], fields[2], '--yes'], 'startup-control'
+        if (row.get('target') and row.get('identity') and len(words) == 1 and
+                (action in ('enable', 'disable') or
+                 action == 'remove' and row.get('source') == 'xdg' and row.get('user_local') is True)):
+            return ['startup-control', row['target'], row['identity'], action, '', '', '--yes'], 'startup-control'
+    elif view == 18 and row.get('resource') == 'personal':
+        fields = shlex.split(text)
+        if len(fields) == 2 and fields[0] == 'save' and fields[1].startswith('/'):
+            return ['health-config-save', fields[1], '--yes'], 'health-config-save'
     raise ValueError('Unsupported action or missing verified target; refresh and retry')
 
 
@@ -247,6 +296,8 @@ class TerminalMonitor:
     def observation_arguments(self) -> list[str]:
         """Assemble a bounded read-only request for the selected target and page."""
         _, arguments, kind, _ = VIEWS[self.view]
+        if kind == 'app-history' and kind in self.targets:
+            return [*arguments[:-1], *self.targets[kind]]
         result = [*arguments, *self.targets.get(kind, [])]
         if kind == 'proportional-memory' and self.page_after is not None:
             result.append('--after=' + self.page_after)
@@ -340,7 +391,7 @@ class TerminalMonitor:
             self.sort = 0 if self.view else 4
             self.cursor = self.offset = 0
             self.status = 'Waiting for observation'
-        elif key == ord('t') and VIEWS[self.view][2] in ('proportional-memory', 'hardware-counters'):
+        elif key == ord('t') and VIEWS[self.view][2] in ('proportional-memory', 'hardware-counters', 'app-history', 'numa'):
             kind = VIEWS[self.view][2]
             self.target_draft = self.target_texts.get(kind, '')
         elif key == ord('n') and VIEWS[self.view][2] == 'proportional-memory' and self.next_after:
@@ -349,11 +400,11 @@ class TerminalMonitor:
         elif key == ord('f') and VIEWS[self.view][2] == 'proportional-memory':
             self.page_after = None
             self.invalidate_query()
-        elif key == ord('m') and self.view in (0, 2, 4, 6):
+        elif key == ord('m') and self.view in (0, 2, 3, 4, 6, 17, 18):
             row = self.selected(rows)
             if row is not None:
                 self.command_target = dict(row)
-                self.command_label = str(row.get('target') or row.get('path') or row.get('pid') or '')
+                self.command_label = str(row.get('target') or row.get('path') or row.get('pid') or row.get('resource') or '')
                 self.command_text = ''
         elif key == ord('i'):
             row = self.selected(rows)
@@ -468,15 +519,20 @@ class TerminalMonitor:
                  curses.A_REVERSE if position == self.cursor else 0)
         if self.target_draft is not None:
             hint = ('uid UID group GROUP cgroup PATH limit COUNT | all' if kind == 'proportional-memory'
+                    else 'days 0/1/7/30/90' if kind == 'app-history'
+                    else 'host | pid PID TICKS' if kind == 'numa'
                     else 'host | pid PID TICKS | cpu INDEX | cgroup PATH')
             line(height - 2, hint)
             line(height - 1, 'Target: ' + self.target_draft + ' (Enter applies; Ctrl+U clears; Esc cancels)')
             screen.refresh()
             return
         if self.command_target is not None:
-            hints = {0: 'nice N | affinity CPU-LIST | io-priority POLICY | scheduler POLICY',
+            hints = {0: 'nice N | affinity CPU-LIST | io-priority POLICY | scheduler POLICY | limit NAME VALUE',
                      2: 'start/stop/restart/reload/reset-failed/enable/disable/mask/unmask',
-                     4: 'freeze/thaw | set PROPERTY VALUE', 6: 'start/stop/restart/pause/resume'}
+                     3: 'lock/activate/terminate/terminate-user',
+                     4: 'freeze/thaw | set or set-persistent PROPERTY VALUE',
+                     6: 'start/stop/restart/pause/resume', 17: 'enable/disable/remove | edit "NAME" "COMMAND"',
+                     18: 'save /absolute/path/to/rules.json'}
             line(2, 'Target: ' + self.command_label)
             line(height - 2, hints[self.view])
             line(height - 1, 'Action: ' + self.command_text + ' (Enter stages; Esc cancels)')
@@ -494,7 +550,7 @@ class TerminalMonitor:
             line(height - 2, 'Tab views | / search | c clear | s sort | r reverse | Space pause | u/b units')
         if kind == 'proportional-memory':
             line(height - 1, 't target | n next page | f first page | i details | q quit')
-        elif kind == 'hardware-counters':
+        elif kind in ('hardware-counters', 'app-history', 'numa'):
             line(height - 1, 't target | i details | q quit')
         else:
             line(height - 1, '↑↓ PgUp/PgDn | i details | m manage | k/z/x signals | q quit')
@@ -524,6 +580,13 @@ class TerminalMonitor:
                             result = future.result()
                             if action_pending:
                                 self.status = 'Operation accepted; refresh to verify effective state'
+                                row = result['rows'][0] if result['rows'] else {}
+                                if 'requested_memory_nodes' in row:
+                                    effective = row.get('effective_memory_nodes')
+                                    self.status = ('Requested nodes: ' + row['requested_memory_nodes'] +
+                                                   ' | Effective nodes: ' + (effective or 'unavailable'))
+                                    if row.get('memory_nodes_match') is False:
+                                        self.status += ' | Effective mask differs from request'
                             elif (details_pending and request_view == self.view and not request.is_set()
                                   and self.inspection_target is not None and self.details_request is None):
                                 self.details_lines = result['rows'][0]['report'].splitlines() if result['rows'] else ['No details']

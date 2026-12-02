@@ -1,5 +1,6 @@
 """Optional exit, proportional memory and hardware counter observations."""
 
+import hashlib
 import math
 import os
 import re
@@ -8,7 +9,16 @@ import stat
 import struct
 import subprocess
 
-from observations import Budget, entries, metric
+try:
+    from application_identity import (application_roots, installed_desktop_id,
+                                      launcher_desktop_id)
+except ModuleNotFoundError:
+    # Source checkout only; installed providers carry the same module alongside them.
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'history'))
+    from application_identity import (application_roots, installed_desktop_id,
+                                      launcher_desktop_id)
+from observations import Budget, entries, metric, unsigned
 
 ACCOUNT_FILE = Path('/var/log/account/pacct')
 MAX_EXIT_RECORDS = 65536
@@ -112,12 +122,95 @@ def memory_resource(uid: int, path: str | None, group_by: str) -> str | None:
     return None
 
 
+def numa_masks(status: str | None) -> dict[str, str]:
+    """Extract effective CPU and memory-node lists without interpreting absent masks as empty."""
+    result = {}
+    for line in (status or '').splitlines():
+        if line.startswith(('Mems_allowed_list:', 'Cpus_allowed_list:')):
+            key, value = line.split(':', 1)
+            if value.strip():
+                result[key] = value.strip()
+    return result
+
+
+def process_numa(proc: Path, budget: Budget, pid: int, ticks: str) -> list[dict]:
+    """Report observed node pages/bytes and mapping policies for an exact process."""
+    if (not 0 < pid <= 2**31 - 1 or not ticks.isascii() or not ticks.isdecimal() or
+            len(ticks) > 20 or not 0 < int(ticks) < 2**64 or str(int(ticks)) != ticks):
+        raise ValueError('Invalid process NUMA lifetime')
+    directory = proc / str(pid)
+    before = process_identity(directory, budget)
+    if before is None or before[1] != int(ticks):
+        raise ValueError('Process lifetime unavailable or replaced')
+    status = budget.read(directory / 'status', 65536)
+    maps = budget.read(directory / 'numa_maps')
+    after_status = budget.read(directory / 'status', 65536)
+    if process_identity(directory, budget) != before:
+        raise ValueError('Process lifetime changed during NUMA observation')
+    resource = f'pid:{pid}:{ticks}'
+    rows = []
+    masks = numa_masks(status)
+    if masks != numa_masks(after_status):
+        budget.warnings.add('Effective NUMA or CPU mask changed during observation; placement omitted')
+        return []
+    for key, value in masks.items():
+        rows.append(metric(resource, key, value, detail='Effective process status mask'))
+    if 'Mems_allowed_list' not in masks:
+        budget.warnings.add('Effective process memory-node mask unavailable')
+    if maps is None:
+        budget.warnings.add('NUMA mappings unavailable; no placement total reported')
+        return rows
+    nodes = {}
+    policies = {}
+    mappings = 0
+    unknown_page_size = 0
+    for line in maps.splitlines():
+        if not budget.available():
+            return rows
+        fields = line.split()
+        if len(fields) < 2:
+            continue
+        mappings += 1
+        policy = fields[1]
+        policies[policy] = policies.get(policy, 0) + 1
+        sizes = [field.split('=', 1)[1] for field in fields
+                 if field.startswith('kernelpagesize_kB=')]
+        size = unsigned(sizes[0]) if len(sizes) == 1 else None
+        if size is None or size == 0:
+            unknown_page_size += 1
+            size = None
+        else:
+            size *= 1024
+        for field in fields[2:]:
+            match = re.fullmatch(r'N(\d{1,6})=(\d{1,20})', field)
+            if match:
+                node, pages = int(match[1]), int(match[2])
+                values = nodes.setdefault(node, [0, 0, True])
+                values[0] += pages
+                if size is None:
+                    values[2] = False
+                else:
+                    values[1] += pages * size
+    rows.append(metric(resource, 'Observed mappings', mappings, 'mappings'))
+    rows.append(metric(resource, 'Mappings without known page size', unknown_page_size, 'mappings'))
+    if unknown_page_size:
+        budget.warnings.add('Some NUMA mapping page sizes are unavailable; affected byte totals omitted')
+    for node, (pages, total, known) in sorted(nodes.items()):
+        rows.append(metric(resource, f'Node {node} mapped pages', pages, 'pages'))
+        if known:
+            rows.append(metric(resource, f'Node {node} mapped bytes', total, 'bytes',
+                               'Mapped pages; shared pages may appear in other processes'))
+    for policy, count in sorted(policies.items()):
+        rows.append(metric(resource, f'Mapping policy {policy}', count, 'mappings'))
+    return rows
+
+
 def proportional_memory(proc: Path, budget: Budget, *, uid_filter: int | None = None,
                         cgroup: str | None = None, group_by: str = 'uid',
                         after: str | None = None, scan_limit: int = MAX_PSS_PROCESSES,
                         page: dict | None = None) -> list[dict]:
     """Aggregate visible PSS by UID, reporting observed and unavailable process counts."""
-    if group_by not in ('uid', 'workload', 'service', 'application'):
+    if group_by not in ('uid', 'workload', 'service', 'application', 'desktop-application'):
         raise ValueError('Unsupported proportional-memory grouping')
     if not 1 <= scan_limit <= MAX_PSS_PROCESSES:
         raise ValueError('Invalid proportional-memory process budget')
@@ -128,6 +221,8 @@ def proportional_memory(proc: Path, budget: Budget, *, uid_filter: int | None = 
             (cgroup != '/' and any(part in ('', '.', '..') for part in cgroup.split('/')[1:]))):
         raise ValueError('Invalid target cgroup')
     totals = {}
+    desktop_ids = {}
+    desktop_roots = {}
     count = 0
     last_pid = int(after or 0)
     directories = sorted((entry for entry in entries(proc, budget, 262144)
@@ -156,7 +251,22 @@ def proportional_memory(proc: Path, budget: Budget, *, uid_filter: int | None = 
                 cgroup == '/' or path == cgroup or path.startswith(cgroup + '/'))):
             last_pid = int(directory.name)
             continue
-        resource = memory_resource(uid, path, group_by)
+        marker = False
+        if group_by == 'desktop-application':
+            key = (uid, path)
+            if key not in desktop_ids:
+                if uid not in desktop_roots:
+                    desktop_roots[uid] = application_roots(uid)
+                desktop_ids[key] = installed_desktop_id(path or '', uid, desktop_roots[uid])
+            desktop_id = desktop_ids[key]
+            if desktop_id is None and budget.available():
+                desktop_id = launcher_desktop_id(directory, int(directory.name), uid,
+                                                 desktop_roots[uid])
+                marker = desktop_id is not None
+            resource = (f'desktop-application:{uid}:{desktop_id}' if desktop_id else
+                        f'desktop-application:{uid}:unattributed')
+        else:
+            resource = memory_resource(uid, path, group_by)
         if resource is None:
             last_pid = int(directory.name)
             continue
@@ -171,7 +281,9 @@ def proportional_memory(proc: Path, budget: Budget, *, uid_filter: int | None = 
             if len(fields) != 3 or fields[2] != 'kB' or value < 0:
                 raise ValueError('Invalid PSS')
             if process_identity(directory, budget) != observed or (
-                    path is not None and memory_group(directory, budget) != path):
+                    path is not None and memory_group(directory, budget) != path) or (
+                    marker and launcher_desktop_id(directory, int(directory.name), uid,
+                                                   desktop_roots[uid]) != desktop_id):
                 raise ValueError('Process identity or group changed')
         except (StopIteration, ValueError, IndexError):
             row[2] += 1
@@ -195,6 +307,9 @@ def proportional_memory(proc: Path, budget: Budget, *, uid_filter: int | None = 
         budget.warnings.add('PSS totals cover this PID page only; do not treat as host totals')
     if group_by == 'application':
         budget.warnings.add('Application groups use observed systemd app scopes, not desktop IDs')
+    if group_by == 'desktop-application':
+        budget.warnings.add('Desktop IDs match installed entries using observed scopes or '
+                            'own-UID launcher markers; unmatched processes remain unattributed')
     return [{**metric(resource, 'Proportional memory', value if observed else None,
                        'bytes', f'{observed} observed; {missing} unavailable processes'),
              **({'uid': uid} if group_by == 'uid' else {}),
@@ -250,11 +365,16 @@ def derived_perf(rows: list[dict]) -> list[dict]:
     return result
 
 
+def valid_perf_group(path: object) -> bool:
+    """Validate canonical cgroup names without consulting the current inventory."""
+    return (isinstance(path, str) and 1 < len(path) <= 4096 and
+            re.fullmatch(r'/[A-Za-z0-9_.@:/\\-]+', path) is not None and
+            all(part not in ('', '.', '..') for part in path[1:].split('/')))
+
+
 def perf_group_identity(sysfs: Path, path: str) -> tuple[int, int]:
     """Resolve only canonical existing cgroup v2 paths, excluding perf list syntax."""
-    if (not path.startswith('/') or path == '/' or len(path) > 4096 or
-            not re.fullmatch(r'/[A-Za-z0-9_.@:/\\-]+', path) or
-            any(part in ('', '.', '..') for part in path[1:].split('/'))):
+    if not valid_perf_group(path):
         raise ValueError('Expected a canonical non-root cgroup path without list syntax')
     root = sysfs / 'fs/cgroup'
     group = root / path[1:]
@@ -267,6 +387,25 @@ def perf_group_identity(sysfs: Path, path: str) -> tuple[int, int]:
         return info.st_dev, info.st_ino
     except OSError as error:
         raise ValueError('Cgroup unavailable') from error
+
+
+def perf_cpu_identity(sysfs: Path, cpu: int) -> tuple[int, int, str]:
+    """Identify an online logical CPU, including available topology evidence."""
+    directory = sysfs / f'devices/system/cpu/cpu{cpu}'
+    try:
+        info = directory.stat()
+        if not directory.is_dir():
+            raise ValueError('Logical CPU unavailable')
+        budget = Budget(0.2)
+        online = budget.read(directory / 'online', 32)
+        if (online is None and (directory / 'online').exists()) or (
+                online is not None and online.strip() != '1'):
+            raise ValueError('Logical CPU is offline')
+        topology = [budget.read(directory / 'topology' / key, 128) or ''
+                    for key in ('physical_package_id', 'core_id', 'die_id')]
+        return info.st_dev, info.st_ino, ':'.join(topology)
+    except OSError as error:
+        raise ValueError('Logical CPU unavailable') from error
 
 
 def perf_target(proc: Path, sysfs: Path, budget: Budget, pid: int | None,
@@ -292,7 +431,7 @@ def perf_target(proc: Path, sysfs: Path, budget: Budget, pid: int | None,
     if cpu is not None:
         if not 0 <= cpu <= 1048575 or not (sysfs / f'devices/system/cpu/cpu{cpu}').is_dir():
             raise ValueError('Logical CPU unavailable')
-        return ['-a', '-C', str(cpu)], f'cpu:{cpu}', None
+        return ['-a', '-C', str(cpu)], f'cpu:{cpu}', perf_cpu_identity(sysfs, cpu)
     return ['-a'], 'host', None
 
 
@@ -325,10 +464,22 @@ def hardware_counters(budget: Budget, *, proc: Path = Path('/proc'),
         except ValueError:
             budget.warnings.add('Cgroup changed during hardware sampling; discarded')
             return []
+    if cpu is not None:
+        try:
+            if perf_cpu_identity(sysfs, cpu) != identity:
+                raise ValueError('CPU identity changed')
+        except ValueError:
+            budget.warnings.add('Logical CPU changed during hardware sampling; discarded')
+            return []
     rows = (parse_perf(result.stderr[:65536].decode('ascii', 'replace'), cgroup)
             if result.returncode == 0 else [])
     if len(rows) != len(PERF_EVENTS):
         budget.warnings.add('Some hardware counters are unsupported or denied by kernel permissions')
     for row in rows:
         row['resource'] = resource
-    return rows + derived_perf(rows)
+    rows += derived_perf(rows)
+    if identity is not None:
+        evidence = hashlib.sha256(repr((resource, identity)).encode()).hexdigest()
+        for row in rows:
+            row['target_identity'] = evidence
+    return rows

@@ -3,6 +3,7 @@
 import ctypes
 import errno
 import os
+import resource
 import select
 from pathlib import Path
 import subprocess
@@ -87,6 +88,23 @@ class NativeActionTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertEqual(os.sched_getscheduler(self.pid), os.SCHED_BATCH)
         self.assertEqual(function(self.pid, self.start, os.SCHED_OTHER), 0)
+
+    def test_realtime_restrictions(self) -> None:
+        """Check invalid priority, stale identity and harmless ordinary-policy restoration."""
+        function = self.native.processes_set_realtime
+        function.argtypes = [ctypes.c_int, ctypes.c_uint64, ctypes.c_int, ctypes.c_int]
+        function.restype = ctypes.c_int
+        self.assertEqual(function(self.pid, self.start, os.SCHED_FIFO, 11), errno.EINVAL)
+        self.assertEqual(function(self.pid, self.start, os.SCHED_RR, 0), errno.EINVAL)
+        if os.getuid() != 0:
+            self.assertEqual(function(self.pid, self.start + 1, os.SCHED_RR, 1), errno.ESRCH)
+        else:
+            self.assertEqual(function(self.pid, self.start + 1, os.SCHED_RR, 1), errno.EPERM)
+        _, hard = resource.prlimit(self.pid, resource.RLIMIT_RTTIME)
+        if hard == resource.RLIM_INFINITY or hard > 1000000:
+            self.assertEqual(function(self.pid, self.start, os.SCHED_RR, 1), errno.EPERM)
+        self.assertEqual(function(1, 1, os.SCHED_FIFO, 1), errno.EPERM)
+        self.assertEqual(function(self.pid, self.start, os.SCHED_OTHER, 0), 0)
 
     def test_clock_ticks(self) -> None:
         """Verify the accounting divisor against the host's POSIX clock rate."""

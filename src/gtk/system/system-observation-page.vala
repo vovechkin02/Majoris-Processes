@@ -248,6 +248,9 @@ namespace Processes {
         /** Selects the retained history bucket resolution. */
         [GtkChild]
         private unowned Gtk.DropDown history_resolution;
+        /** Requests estimated interval-weighted history at supported coarse tiers. */
+        [GtkChild]
+        private unowned Gtk.CheckButton history_weighted;
         /** Opts in to classified, visible kernel journal observations. */
         [GtkChild]
         private unowned Gtk.CheckButton journal;
@@ -358,7 +361,11 @@ namespace Processes {
                 reset_page ();
             });
             history_period.notify["selected"].connect (refresh);
-            history_resolution.notify["selected"].connect (refresh);
+            history_resolution.notify["selected"].connect (() => {
+                history_weighted.sensitive = history_resolution.selected > 0;
+                refresh ();
+            });
+            history_weighted.toggled.connect (refresh);
             journal.toggled.connect (refresh);
             cancel_button.clicked.connect (cancel);
             manage_button.clicked.connect (confirm_management);
@@ -420,7 +427,7 @@ namespace Processes {
                 columns[index].title = names[index];
                 columns[index].visible = names[index] != "";
             }
-            target_controls.visible = connection || provider.selected == 12 ||
+            target_controls.visible = connection || provider.selected == 3 || provider.selected == 12 ||
                 provider.selected == 17 || provider.selected == 18;
             update_perf_controls ();
             namespace_target.visible = connection;
@@ -436,6 +443,8 @@ namespace Processes {
                 provider.selected == 13 || provider.selected == 20;
             history_resolution.visible = provider.selected == 6 || provider.selected == 13;
             chart_controls.visible = history_resolution.visible;
+            history_weighted.visible = provider.selected == 6;
+            history_weighted.sensitive = history_resolution.selected > 0;
             history_period.visible = provider.selected != 20;
             health_editor.visible = provider.selected == 15;
             observation_scroll.visible = provider.selected != 15;
@@ -449,6 +458,8 @@ namespace Processes {
 
         /** Discards old data when changing the interpretation of the table. */
         private void change_provider () {
+            perf_target.text = "";
+            perf_ticks.text = "";
             reset_pins ();
             records.remove_all ();
             detail.buffer.text = "";
@@ -459,10 +470,12 @@ namespace Processes {
         /** Shows only target fields applicable to the selected hardware scope. */
         private void update_perf_controls () {
             bool hardware = provider.selected == 18;
+            bool numa = provider.selected == 3;
             perf_scope.visible = hardware;
-            perf_target.visible = hardware && perf_scope.selected > 0;
-            perf_ticks.visible = hardware && perf_scope.selected == 1;
-            perf_target.placeholder_text = perf_scope.selected == 1 ? "PID" :
+            perf_target.visible = numa || (hardware && perf_scope.selected > 0);
+            perf_ticks.visible = numa || (hardware && perf_scope.selected == 1);
+            perf_target.placeholder_text = numa ? "PID (empty for host NUMA)" :
+                perf_scope.selected == 1 ? "PID" :
                 perf_scope.selected == 2 ? "Logical CPU index" : "Canonical cgroup path";
         }
 
@@ -548,7 +561,7 @@ namespace Processes {
             if (row.runtime == "nspawn") {
                 actions = { "stop", "restart", "pause", "resume" };
             } else if (row.runtime == "containerd") {
-                actions = { "pause", "resume" };
+                actions = { "stop", "pause", "resume" };
             }
             var dialog = new Adw.MessageDialog (get_root () as Gtk.Window, "Manage workload?",
                 row.target + " · " + (service ? row.manager : row.runtime) +
@@ -814,6 +827,18 @@ namespace Processes {
                 kind == "namespaces" || kind == "containers" || kind == "proportional-memory") && page_after != "") {
                 argv += "--after=" + page_after;
             }
+            if (kind == "numa") {
+                var pid = perf_target.text.strip ();
+                var ticks = perf_ticks.text.strip ();
+                if ((pid == "") != (ticks == "")) {
+                    status.label = "Enter both PID and observed start ticks, or leave both empty for host NUMA.";
+                    return;
+                }
+                if (pid != "") {
+                    argv += "--numa-pid=" + pid;
+                    argv += "--numa-start-ticks=" + ticks;
+                }
+            }
             if (kind == "hardware-counters" && perf_scope.selected > 0) {
                 string[] options = { "", "--perf-pid=", "--perf-cpu=", "--perf-cgroup=" };
                 if (perf_scope.selected >= options.length || perf_target.text.strip () == "" ||
@@ -827,7 +852,8 @@ namespace Processes {
                 }
             }
             if (kind == "proportional-memory") {
-                string[] groups = { "uid", "workload", "service", "application" };
+                string[] groups = { "uid", "workload", "service", "application",
+                    "desktop-application" };
                 if (pss_group.selected < groups.length) {
                     argv += "--group-by=" + groups[pss_group.selected];
                 }
@@ -878,6 +904,10 @@ namespace Processes {
                 argv += hours[history_period.selected].to_string ();
                 argv += "--resolution";
                 argv += resolutions[history_resolution.selected].to_string ();
+                if (kind == "system-history" && history_weighted.active &&
+                    history_resolution.selected > 0) {
+                    argv += "--time-weighted";
+                }
             }
             if (kind == "system-diagnostics" && journal.active) {
                 argv += "--journal";

@@ -1066,3 +1066,139 @@ GObject signals retain their contracts and lifecycle owners. The optional
 loopback qualification harness uses the existing private payload reader and
 requires administrator-controlled attachment independently of the test. See
 `production-qualification.md` for executed evidence and blocked target gates.
+
+
+## Post-Codex reliability corrections (0.30.0)
+
+The existing history transaction owns alert lifetime reconciliation and collection
+progress. `health.py` retires obsolete workload rule state only when a unique,
+valid measured cgroup identity demonstrates same-boot replacement at the exact
+resource path. It records ended episodes rather than recovery, removes pending
+and counter baselines, and leaves conflicting/absent observations unresolved.
+The retained incident summary already reconciles desktop notification lifetimes;
+no duplicate notification engine or schema migration is needed.
+
+`history_monitor.py` uses the existing atomic rotation metadata for a circular
+exact-target cursor. The budget remains four helper calls per cycle, including
+failed requests. A stable target set receives fair service without increasing
+privileges, timeouts or collection limits. Sustained rules retain their existing
+consecutive-observation contract. No new GoF pattern is applicable: these are
+bounded policies within existing modules, not interchangeable backends.
+
+The source gate checks required executable source modes. `archive_source.py`
+provides a standalone exporter using standard ZIP and filesystem APIs, verifies
+member names and Unix mode metadata, excludes known generated content, and
+publishes only a verified archive to a new destination. It assumes a trusted,
+stable source checkout, not an adversarial concurrent writer. Public symbols,
+installed payload paths, database schema and CLI arguments are unchanged;
+`ended` is an additive system-event state.
+
+
+## Headless administrative parity (0.31.0)
+
+The native snapshot dispatcher remains the facade for logind and startup
+operations. The existing `LogindClient`, `StartupCatalog` and `AutostartStore`
+own discovery, revalidation and mutation; the new dispatcher supplies opaque
+SHA-256 observation tokens bound to the local boot and observed source identity.
+No separate privileged service, new D-Bus interface or alternative file editor
+is introduced. Tokens are optimistic concurrency checks, not authorization
+credentials. The logind action client rechecks object path and lifetime against
+the same unique bus owner. No interactive authorization flag is set. Startup
+operations revalidate current source and state and retain existing optimistic
+file mutation limitations.
+
+The Python CLI's `collect_admin` routes the shared native and existing diagnostic,
+history and health configuration helpers. Input is a bounded file descriptor,
+not a shell expression. The new JSON history format is additive to the GTK TSV
+protocol; no schema changes. Terminal command staging continues to require a
+selected observation, explicit operation and separate confirmation. Containerd
+stop uses the existing local runtime adapter and state/lifetime guard. No new
+GoF abstraction is justified: these changes extend existing provider adapters
+and the facade's supported operations, preserving ownership and error contracts.
+
+
+## Consumer and server accounting completion (0.32.0)
+
+The existing systemd adapter now retains a bounded set of previous application
+unit names alongside current candidates. `sampling.unit_usage()` produces
+independent same-invocation interval deltas with observed owner evidence; the
+personal store commits them atomically with sampled usage. The original
+history-v4 wire report and usage table remain unchanged. The companion
+`unit_usage` table shares retention, reset and the existing database page cap.
+The reset generation also guards companion data if an older tool resets the
+original table. Mixed-version collectors are not a supported deployment mode.
+
+`application_identity.py` is one shared source installed alongside each of the
+existing history and system providers. It adapts desktop-entry files and launch
+metadata to bounded desktop ID and literal-command evidence. In a source tree,
+the system provider resolves the shared source relative to its module. Installed
+providers resolve their local identical copy. Matching does not authorize any
+operation or launch commands. Other users' environments and personal XDG roots
+are not read; unidentified processes remain explicit. Unmarked startup candidates
+are conservative inferences, separated from existing explicit markers and unit
+observations. No environment or command-line contents are persisted by this path.
+
+The system history writer adds `weighted_samples`, a companion table with
+covered seconds, integral and extrema. Consecutive matching series use bounded
+previous-value hold estimates, split at coarse bucket boundaries. Monotonic
+sample token checks, boot boundaries, the high-water mark, missing rows and
+bounded gap rules prevent inventing covered time. Previous sample aggregates and
+protocols are not rewritten. Retention and the original database size cap also
+apply to the companion. No conversion of pre-upgrade aggregates is performed.
+
+PSS, hardware and workload IP history reuse existing provider adapters and the
+committed rotation metadata. One UID and one exact unit per due cadence bound
+optional work. Hardware counts remain one-second samples with running coverage;
+workload IP rates use the manager invocation and cgroup lifetime plus the actual
+monotonic observation interval. Reset/replacement/missing counters rebaseline.
+Provider requests are read-only, without automatic authorization or enablement.
+
+These changes extend existing adapter and facade boundaries; no new GoF class
+hierarchy or duplicated management backend is needed. GTK delegates to the same
+helpers and uses declarative controls. See the qualification report for tests and
+remaining native, performance and live provider qualification.
+
+
+## Shared process presentation and specialist providers (0.33.0)
+
+`SharedProcesses` is a narrow adapter from the existing owner/namespace-bound
+personal cache JSON to `ProcessSnapshot`. It is deliberately presentation-only:
+`ProcessPage` selects it only for the opt-in flat consumer view, otherwise calls
+its existing `SnapshotCoordinator`. The adapter does not enter coordinator rate
+baselines or administrative actions. No additional shared daemon, singleton or
+IPC framework is required. Additive envelope metadata preserves schema v1.
+`process_page` provides deterministic bounded output from the current snapshot;
+a supplied timestamp must match the cached observation. This does not freeze
+live process discovery or reduce kernel scanning work.
+
+The specialist native scheduling entry point uses the existing guarded thread
+operation path, with additional UID and finite real-time CPU burst checks. It
+never invokes the authorization helper. NUMA observation is read-only for exact
+process lifetimes; systemd workload node settings additionally verify the parent
+effective mask and read back the target's effective mask. These are independent
+kernel controls, not arbitrary remote memory-policy injection. The accelerator
+adapter uses fixed read-only NVIDIA commands and optional driver-bound Intel VPU
+sysfs fields. Cumulative traffic is never presented as a rate. Existing provider
+selection remains a small fixed dispatch rather than a speculative GoF hierarchy.
+
+
+## Historical measurement and health scheduling correctness (0.34.0)
+
+`measurement_catalog.py` owns the explicit provider/metric/unit semantics used
+by the existing history facade. It is a fixed table and a bounded set of
+provider-specific label recognizers, not a new polymorphic provider hierarchy.
+`system_history.py` applies the same classification to integration and retained
+query filtering, using a connection-local SQLite predicate for existing derived
+rows. This requires no database migration or privilege changes. Unknown metric
+contracts remain visible in ordinary history but are not integrated as gauges.
+
+`history_monitor.py` schedules exact workload observations using persisted
+current-boot alert state, a shared continuity-window policy from `health.py`,
+and the existing atomic rotation metadata. Deadline selection is a deterministic
+bounded scheduling policy; direct functions are sufficient because there is no
+requirement for interchangeable scheduling algorithms. The reserved discovery
+slot prevents indefinite starvation, but overload can prevent sustained alert
+activation. The evaluator continues to reject excessive gaps and does not infer
+recovery from absence. Qualification covers legacy row filtering, incompatible
+measurement kinds, scheduling fairness, overload, configuration changes and
+end-to-end pending/active/recovered transitions.

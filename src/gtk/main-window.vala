@@ -85,6 +85,9 @@ namespace Processes {
         /** Opt-in private performance cache reuse. */
         [GtkChild]
         private unowned Adw.SwitchRow shared_performance;
+        /** Opt-in read-only flat process cache reuse. */
+        [GtkChild]
+        private unowned Adw.SwitchRow shared_processes;
         /** Preference control for resource usage shading. */
         [GtkChild]
         private unowned Adw.SwitchRow resource_heatmaps;
@@ -248,6 +251,8 @@ namespace Processes {
             settings.bind ("resource-previews", resource_previews, "active",
                 SettingsBindFlags.DEFAULT);
             settings.bind ("shared-performance", shared_performance, "active",
+                SettingsBindFlags.DEFAULT);
+            settings.bind ("shared-processes", shared_processes, "active",
                 SettingsBindFlags.DEFAULT);
             settings.bind ("resource-heatmaps", resource_heatmaps, "active",
                 SettingsBindFlags.DEFAULT);

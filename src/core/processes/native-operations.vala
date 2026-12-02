@@ -49,6 +49,10 @@ namespace Processes.Native {
     [CCode (cname = "processes_set_scheduler", cheader_filename = "process-native.h")]
     internal extern int set_scheduler (int pid, uint64 start, int policy);
 
+    /** Applies explicitly restricted real-time policies without privilege escalation. */
+    [CCode (cname = "processes_set_realtime", cheader_filename = "process-native.h")]
+    internal extern int set_realtime (int pid, uint64 start, int policy, int priority);
+
     /** Applies a thread-group affinity list and returns errno or zero. */
     [CCode (cname = "processes_set_affinity", cheader_filename = "process-native.h")]
     internal extern int set_affinity (int pid, uint64 start, string list);

@@ -14,16 +14,16 @@ namespace Processes {
         }
 
         /** Encodes visible processes; lack of permission or visibility remains explicit. */
-        private string list_processes (Cancellable request) throws Error {
+        private string list_processes (Cancellable request, bool shared = false) throws Error {
             var sample = sample_processes (request);
             var output = new SnapshotOutput ("processes", sample.time_us,
                 "Validated %u of %u observed PIDs; inaccessible metrics are null; CPU is host-normalized.".printf (
                     sample.samples.size (), sample.candidates) +
                 (sample.graphics_limited ? " Graphics descriptor budget reached." : ""));
             sample.samples.foreach ((pid, process) => {
-                output.process (process);
+                output.process (process, shared);
             });
-            return output.finish ();
+            return output.finish (null, sample, shared);
         }
 
         /** Encodes all existing performance resources using the desktop collector. */
@@ -72,12 +72,137 @@ namespace Processes {
             var output = new SnapshotOutput ("users", processes.time_us,
                 "Visible process owners and login-manager sessions; resident memory may count shared pages. " +
                 sample.warning);
+            var boot = current_boot ();
             sample.users.foreach ((uid, record) => {
-                output.user (record);
+                output.user (record, login_identity (record, boot));
             });
             sample.sessions.foreach ((id, record) => {
-                output.user (record);
+                output.user (record, login_identity (record, boot));
             });
+            return output.finish ();
+        }
+
+        /** Reads the local boot ID; missing identity disables administrative tokens. */
+        private string current_boot () {
+            try {
+                string value;
+                FileUtils.get_contents ("/proc/sys/kernel/random/boot_id", out value);
+                return value.strip ();
+            } catch (Error error) {
+                return "";
+            }
+        }
+
+        /** Binds a login selection to the boot, unique bus owner and observed lifetime. */
+        private string login_identity (UserRecord record, string boot) {
+            if (boot == "" || record.timestamp == 0 || record.path == "" || record.owner == "") {
+                return "";
+            }
+            return Checksum.compute_for_string (ChecksumType.SHA256, boot + "\n" + record.key ());
+        }
+
+        /** Reuses the logind client for confirmed operations without interactive escalation. */
+        private string login_control (string target, string identity, string action,
+                                      Cancellable request) throws Error {
+            if (identity.length != 64 || target.length > 1024) {
+                throw new IOError.INVALID_ARGUMENT ("Invalid login target or identity");
+            }
+            var client = new LogindClient (request);
+            var sample = client.collect (request);
+            UserRecord? record = null;
+            if (target.has_prefix ("uid:")) {
+                var text = target.substring (4);
+                uint uid;
+                if (uint.try_parse (text, out uid) && uid.to_string () == text) {
+                    record = sample.users.lookup (uid);
+                }
+            } else if (target.has_prefix ("session:")) {
+                record = sample.sessions.lookup (target.substring (8));
+            }
+            if (record == null || login_identity (record, current_boot ()) != identity) {
+                throw new IOError.NOT_FOUND ("Login target changed; refresh users first");
+            }
+            client.perform (record, action, false);
+            var output = new SnapshotOutput ("session-control", get_monotonic_time (),
+                "Login operation requested; refresh to verify final state.");
+            output.operation_result (target, action);
+            return output.finish ();
+        }
+
+        /** Binds startup mutations to the effective source, content and manager state. */
+        private string startup_identity (StartupRecord record, string boot) {
+            if (boot == "") {
+                return "";
+            }
+            var service = record.service;
+            string source;
+            if (service != null) {
+                source = service.owner + "\n" + service.name + "\n" + service.file_path +
+                    "\n" + service.file_state;
+            } else {
+                if (!record.valid || record.digest == "" || record.etag == "") {
+                    return "";
+                }
+                source = record.path + "\n" + record.digest + "\n" + record.etag;
+            }
+            return Checksum.compute_for_string (ChecksumType.SHA256, boot + "\n" + source);
+        }
+
+        /** Lists the same effective XDG and current-user systemd startup records as GTK. */
+        private string startup (Cancellable request) throws Error {
+            var inventory = new StartupCatalog ().collect (request);
+            var output = new SnapshotOutput ("startup", get_monotonic_time (), inventory.warning);
+            var boot = current_boot ();
+            for (uint index = 0; index < inventory.records.get_n_items (); index++) {
+                var row = inventory.records.get_item (index) as StartupRecord;
+                if (row != null) {
+                    output.startup (row, startup_identity (row, boot));
+                }
+            }
+            return output.finish ();
+        }
+
+        /** Dispatches confirmed startup changes through the existing owning backends. */
+        private string startup_control (string target, string identity, string action,
+                                        string name, string command, Cancellable request) throws Error {
+            bool editing = action == "add" || action == "edit";
+            if (!editing && (name != "" || command != "")) {
+                throw new IOError.INVALID_ARGUMENT ("Only add and edit accept entry contents");
+            }
+            var catalog = new StartupCatalog ();
+            var store = new AutostartStore ();
+            if (action == "add" && target == "" && identity == "") {
+                store.save (null, name, command, request);
+            } else {
+                if (identity.length != 64 || target.length > 4096) {
+                    throw new IOError.INVALID_ARGUMENT ("Invalid startup target or identity");
+                }
+                var inventory = catalog.collect (request);
+                var boot = current_boot ();
+                StartupRecord? selected = null;
+                for (uint index = 0; index < inventory.records.get_n_items (); index++) {
+                    var row = inventory.records.get_item (index) as StartupRecord;
+                    if (row != null && row.id == target && startup_identity (row, boot) == identity) {
+                        selected = row;
+                        break;
+                    }
+                }
+                if (selected == null) {
+                    throw new IOError.NOT_FOUND ("Startup entry changed; refresh first");
+                }
+                if (action == "enable" || action == "disable") {
+                    catalog.set_enabled (selected, action == "enable", request);
+                } else if (selected.service == null && action == "edit") {
+                    store.save (selected, name, command, request);
+                } else if (selected.service == null && action == "remove") {
+                    store.remove (selected, request);
+                } else {
+                    throw new IOError.NOT_SUPPORTED ("Unsupported startup operation");
+                }
+            }
+            var output = new SnapshotOutput ("startup-control", get_monotonic_time (),
+                "Startup settings changed for the current user; refresh to verify.");
+            output.operation_result (target, action);
             return output.finish ();
         }
 
@@ -214,6 +339,20 @@ namespace Processes {
                     throw new IOError.INVALID_ARGUMENT ("Expected nice value -20 through 19");
                 }
                 result = Native.set_nice (pid, start, priority);
+            } else if (kind == "scheduler" && policy.has_prefix ("rt-")) {
+                var fields = policy.split (":");
+                int priority = 0;
+                if (fields.length == 1 && policy == "rt-normal") {
+                    result = Native.set_realtime (pid, start, 0, 0);
+                } else if (fields.length == 2 &&
+                    (fields[0] == "rt-fifo" || fields[0] == "rt-rr") &&
+                    int.try_parse (fields[1], out priority) && priority >= 1 && priority <= 10 &&
+                    fields[1] == priority.to_string ()) {
+                    result = Native.set_realtime (pid, start,
+                        fields[0] == "rt-fifo" ? 1 : 2, priority);
+                } else {
+                    throw new IOError.INVALID_ARGUMENT ("Expected rt-fifo:1..10, rt-rr:1..10 or rt-normal");
+                }
             } else if (kind == "scheduler") {
                 int selected;
                 switch (policy) {
@@ -251,8 +390,8 @@ namespace Processes {
             var request = new Cancellable ();
             try {
                 string output;
-                if (args.length == 2 && args[1] == "list") {
-                    output = list_processes (request);
+                if (args.length == 2 && (args[1] == "list" || args[1] == "list-shared")) {
+                    output = list_processes (request, args[1] == "list-shared");
                 } else if (args.length == 2 && args[1] == "performance") {
                     output = performance (request);
                 } else if (args.length == 3 && args[1] == "services" &&
@@ -268,6 +407,14 @@ namespace Processes {
                     output = services (args[2] == "user", request, args[3], limit);
                 } else if (args.length == 2 && args[1] == "users") {
                     output = users (request);
+                } else if (args.length == 6 && args[1] == "session-control" &&
+                    args[5] == "--yes") {
+                    output = login_control (args[2], args[3], args[4], request);
+                } else if (args.length == 2 && args[1] == "startup") {
+                    output = startup (request);
+                } else if (args.length == 8 && args[1] == "startup-control" &&
+                    args[7] == "--yes") {
+                    output = startup_control (args[2], args[3], args[4], args[5], args[6], request);
                 } else if (args.length == 4 && args[1] == "inspect") {
                     output = inspect (parse_pid (args[2]), args[3], request);
                 } else if (args.length == 5 && args[1] == "inspect") {

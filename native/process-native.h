@@ -72,6 +72,20 @@ int processes_set_nice(int pid, uint64_t start, int value);
 int processes_set_scheduler(int pid, uint64_t start, int policy);
 
 /**
+ * processes_set_realtime:
+ * @pid: observed process ID
+ * @start: exact lifetime start ticks
+ * @policy: FIFO, RR or OTHER
+ * @priority: 1–10 for real-time or zero for OTHER
+ *
+ * Promotion requires a non-root caller, caller-owned observed threads, and a finite
+ * hard RLIMIT_RTTIME no greater
+ * than one second for real-time, and existing kernel authorization. Returns errno
+ * or zero; the thread-group operation is not atomic.
+ */
+int processes_set_realtime(int pid, uint64_t start, int policy, int priority);
+
+/**
  * processes_set_affinity:
  * @pid: Positive nonprotected process ID.
  * @start: Observed start ticks.

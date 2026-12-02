@@ -7,9 +7,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
+from archive_source import EXECUTABLE_SOURCES, archive_source, validate_source_modes
 from check_package import (APP_ID, CLI, EXECUTABLES, MONITOR_UNIT, PACKAGE_PATHS,
                            REQUIRED, SNAPSHOT, SYSTEM, SOCKET_UNIT, OPT_IN_UNITS,
                            check_activation_script, check_deb, check_payload, version)
@@ -150,6 +152,48 @@ class PackageContractTests(unittest.TestCase):
                                  '#!/bin/sh\nsystemctl start majoris-processes-socket-accounting.service\n')
         with self.assertRaisesRegex(ValueError, 'auto-start/enable'):
             check_deb(artifact, 'amd64')
+
+    def test_source_export_preserves_modes_and_excludes_generated_files(self) -> None:
+        """Round-trip a clean archive and retain precisely the required executable modes."""
+        source = self.base / 'source'
+        source.mkdir()
+        for name in EXECUTABLE_SOURCES:
+            path = source / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('fixture\n')
+            path.chmod(0o755)
+        (source / 'README.md').write_text('fixture\n')
+        for name in ('__pycache__/fixture.pyc', 'src/__pycache__/fixture.pyc',
+                     'build-desktop/generated.c', 'fixture.pyo'):
+            path = source / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b'generated')
+        destination = self.base / 'source.zip'
+        self.assertEqual(archive_source(source, destination), 3)
+        with ZipFile(destination) as archive:
+            self.assertIsNone(archive.testzip())
+            for name in EXECUTABLE_SOURCES:
+                entry = archive.getinfo('Majoris-Processes/' + name)
+                self.assertEqual(entry.create_system, 3)
+                self.assertEqual((entry.external_attr >> 16) & 0o777, 0o755)
+            self.assertEqual(len(archive.namelist()), 3)
+        with self.assertRaises(FileExistsError):
+            archive_source(source, destination)
+
+    def test_source_export_rejects_stripped_permissions(self) -> None:
+        """Prevent publication when an exported checkout lost required Unix modes."""
+        source = self.base / 'source'
+        for name in EXECUTABLE_SOURCES:
+            path = source / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('fixture\n')
+            path.chmod(0o644)
+        destination = self.base / 'source.zip'
+        with self.assertRaisesRegex(ValueError, 'mode 0755'):
+            validate_source_modes(source)
+        with self.assertRaises(ValueError):
+            archive_source(source, destination)
+        self.assertFalse(destination.exists())
 
     def test_source_gate_reports_nonpassing(self) -> None:
         """Never report a skipped suite or unavailable executable as successful evidence."""

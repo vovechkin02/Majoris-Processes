@@ -14,6 +14,7 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 
+from archive_source import validate_source_modes
 from qualify_release import verify_release_version
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def validate_source() -> int:
     """Parse source documents and check the exact static Meson registration inventory."""
+    validate_source_modes(ROOT)
     count = 0
     for directory in ('src', 'native', 'data', 'tests', 'tools', 'integration'):
         for path in sorted((ROOT / directory).rglob('*')):
@@ -132,7 +134,8 @@ def qualify(directory: Path) -> dict:
         steps.append(run_step(directory, name, arguments, environment=environment, tests=tests))
     with tempfile.TemporaryDirectory(prefix='processes-source-qualification-') as temporary:
         steps.extend(native_steps(directory, Path(temporary)))
-    for script in ('process_inventory.py', 'history_accounting.py', 'live_collection.py'):
+    for script in ('process_inventory.py', 'shared_process_inventory.py',
+                   'history_accounting.py', 'live_collection.py'):
         steps.append(run_step(directory, 'benchmark-' + Path(script).stem,
                              python + ['tests/benchmarks/' + script], environment=environment))
     report = {

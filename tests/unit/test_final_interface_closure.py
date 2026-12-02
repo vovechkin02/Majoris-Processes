@@ -152,6 +152,52 @@ class FinalInterfaceTests(unittest.TestCase):
             transform.assert_not_called()
         self.assertIn('limit reached', ' '.join(notes))
 
+    def test_health_rotation_persists_and_wraps(self) -> None:
+        """Advance the committed target cursor even on unavailable targets and reopen the store."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            config = path / 'alerts.json'
+            resources = ['/target/' + str(index) for index in range(11)]
+            rules = [{'id': f'rule-{index}', 'resource': 'workload:' + resource,
+                      'metric': 'Memory', 'above': 100, 'recover': 80, 'seconds': 0}
+                     for index, resource in enumerate(resources)]
+            config.write_text(json.dumps({'rules': rules}))
+            pages = []
+            now = int(time.time()) - 120
+
+            def fixture(arguments, kind, backend=None, timeout=None):
+                """Return one exact target except for one consistently unavailable workload."""
+                if kind == 'workloads' and arguments[-1].startswith('--path='):
+                    target = arguments[-1].removeprefix('--path=')
+                    pages[-1].append(target)
+                    if target == resources[0]:
+                        raise OSError('Fixture target unavailable')
+                    return {'rows': [{'path': target, 'identity': 'boot:1:2',
+                                      'memory.current': 200}], 'warning': ''}
+                return {'rows': [], 'warning': ''}
+
+            with patch.dict(os.environ, {'XDG_STATE_HOME': str(path / 'state')}), \
+                    patch('history_monitor.link_observations', return_value=[]), \
+                    patch('history_monitor.kernel_rows', return_value=[]), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                for offset in (0, 30, 60):
+                    pages.append([])
+                    collect_cycle({'rows': [], 'warning': '',
+                                   'observed_realtime_us': (now+offset)*1000000,
+                                   'monotonic_us': offset+1}, fixture, Path('/workload'),
+                                  Path('/system'), 'personal', 30, config)
+            ordered = sorted(resources)
+            self.assertEqual(pages, [ordered[:4], ordered[4:8], ordered[8:]+ordered[:1]])
+            self.assertEqual(set().union(*map(set, pages)), set(resources))
+            state = path / 'state/majoris-processes/system-history'
+            with connection(state, write=False) as database:
+                self.assertEqual(database.execute(
+                    "SELECT value FROM metadata WHERE key='rotation:health-workload'"
+                ).fetchone()[0], ordered[0])
+            # Changed or removed cursor paths still produce a valid bounded page.
+            self.assertEqual(exact_health_paths(rules[:3], '/missing'),
+                             (sorted(resources[:3]), False))
+
     def test_history_cycle_targets(self) -> None:
         """Trigger and recover off-page workload alerts and sample PSS at the configured cadence."""
         with tempfile.TemporaryDirectory() as directory:

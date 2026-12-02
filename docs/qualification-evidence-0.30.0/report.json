@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "scope": "source-only",
+  "platform": "Linux 6.18.64",
+  "architecture": "x86_64",
+  "effective_uid": 65534,
+  "steps": [
+    {
+      "name": "source-syntax-and-inventory",
+      "status": "PASS",
+      "files": 98
+    },
+    {
+      "name": "python-unit",
+      "status": "PASS",
+      "tests": 176,
+      "elapsed_seconds": 11.672,
+      "log": "python-unit.log"
+    },
+    {
+      "name": "declaration-documentation",
+      "status": "PASS",
+      "tests": null,
+      "elapsed_seconds": 0.969,
+      "log": "declaration-documentation.log"
+    },
+    {
+      "name": "package-contract",
+      "status": "PASS",
+      "tests": 10,
+      "elapsed_seconds": 5.201,
+      "log": "package-contract.log"
+    },
+    {
+      "name": "javascript",
+      "status": "PASS",
+      "tests": 6,
+      "elapsed_seconds": 0.115,
+      "log": "javascript.log"
+    },
+    {
+      "name": "compile-process",
+      "status": "PASS",
+      "tests": null,
+      "elapsed_seconds": 0.117,
+      "log": "compile-process.log"
+    },
+    {
+      "name": "compile-action",
+      "status": "PASS",
+      "tests": null,
+      "elapsed_seconds": 0.114,
+      "log": "compile-action.log"
+    },
+    {
+      "name": "compile-network",
+      "status": "PASS",
+      "tests": null,
+      "elapsed_seconds": 0.064,
+      "log": "compile-network.log"
+    },
+    {
+      "name": "compile-hardware",
+      "status": "PASS",
+      "tests": null,
+      "elapsed_seconds": 0.164,
+      "log": "compile-hardware.log"
+    },
+    {
+      "name": "compile-nvml-fixture",
+      "status": "PASS",
+      "tests": null,
+      "elapsed_seconds": 0.064,
+      "log": "compile-nvml-fixture.log"
+    },
+    {
+      "name": "native-actions",
+      "status": "PASS",
+      "tests": 10,
+      "elapsed_seconds": 1.443,
+      "log": "native-actions.log"
+    },
+    {
+      "name": "native-network",
+      "status": "PASS",
+      "tests": 1,
+      "elapsed_seconds": 0.72,
+      "log": "native-network.log"
+    },
+    {
+      "name": "native-hardware",
+      "status": "PASS",
+      "tests": 6,
+      "elapsed_seconds": 0.668,
+      "log": "native-hardware.log"
+    },
+    {
+      "name": "benchmark-process_inventory",
+      "status": "PASS",
+      "tests": null,
+      "elapsed_seconds": 1.274,
+      "log": "benchmark-process_inventory.log"
+    },
+    {
+      "name": "benchmark-history_accounting",
+      "status": "PASS",
+      "tests": null,
+      "elapsed_seconds": 0.882,
+      "log": "benchmark-history_accounting.log"
+    },
+    {
+      "name": "benchmark-live_collection",
+      "status": "PASS",
+      "tests": null,
+      "elapsed_seconds": 8.866,
+      "log": "benchmark-live_collection.log"
+    }
+  ],
+  "executed_tests": 209,
+  "source_passed": true,
+  "production_qualified": false,
+  "outstanding": [
+    "desktop and headless native Meson qualification",
+    "installed packages and upgrade lifecycle",
+    "live BCC and hardware",
+    "large-server and GNOME session measurements",
+    "external integration",
+    "owner-approved distribution metadata"
+  ]
+}

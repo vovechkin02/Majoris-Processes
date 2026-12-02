@@ -233,12 +233,28 @@ series. If the response or SQL deadline is exceeded, narrow the period or
 choose a coarser resolution.
 
 Health rules with exact `workload:/PATH` resources (no trailing wildcard)
-receive a dedicated cgroup observation each cycle, independently of the rotating
-history page. Up to four distinct canonical paths are sampled in lexical order
-with a four-second deadline per helper call. Only a returned exact matching
-path is used. Additional targets and wildcard rules still depend on rotation;
-missing observations do not establish recovery. Slow collectors can still break
-consecutive-observation requirements. This is not a real-time alert service.
+receive dedicated cgroup observations independently of the rotating history page.
+Up to four distinct canonical paths are sampled per committed cycle, with a
+four-second deadline per helper call. Since 0.30.0, a persisted circular cursor
+advances through all exact targets, including unavailable targets; the last page
+wraps to use the remaining budget. At most four targets are still sampled every
+cycle when four or fewer are configured. Larger sets receive a dedicated attempt
+within `ceil(target_count / 4)` committed cycles, assuming a stable configuration.
+Wildcard rules continue to use ordinary rotating observations. Only a returned
+exact matching path is used; missing samples do not prove recovery. Sustained
+thresholds still require consecutive observations no more than three configured
+intervals (or 15 seconds, whichever is greater) apart. Large target sets and
+slow cycles may exceed that continuity budget. No threshold is weakened to
+force an alert, and the provider is not a real-time alert service.
+
+When a single measured cgroup identity at a path proves same-boot replacement,
+0.30.0 removes obsolete threshold and counter baselines for that path. Active
+obsolete episodes produce an `ended` event with a null value and a replacement
+detail, not a `recovered` event. Historical measurements and events are preserved.
+Absent, malformed or conflicting observations cannot establish replacement;
+conflicting or malformed workload observations are not evaluated for thresholds.
+The existing active-incident summary automatically updates or withdraws the
+corresponding desktop notification.
 
 Optional periodic proportional-memory history is configured in the existing
 personal `alerts.json` or administrator system-monitor configuration. Merge
@@ -268,3 +284,99 @@ existing database schema, retention and permissions are unchanged. Latest rows
 keep their previous timestamps after incomplete cycles; inspect their age before
 using them. PSS collection requires existing `smaps_rollup` access and may be
 unavailable under the restricted system monitor. No new privileges are granted.
+
+
+## Measurement semantics and sustained alert scheduling (0.34.0)
+
+The history query envelope retains its existing schema version and series keys.
+Each history or latest observation row additionally contains `measurement_kind`:
+`gauge`, `rate`, `cumulative-counter`, `interval-counter`, `interval-sample`, or
+`unknown`. The provider/metric/unit catalog in `measurement_catalog.py` is the
+single classification contract; explicitly typed counter units are cumulative.
+The weighted reader and writer use the same eligibility predicate, including
+legacy runtime byte counters and dynamic namespace/interface series labels.
+Only recognized gauges and rates in the previous weighted-unit scope are
+integrated. Existing invalid derived buckets are filtered even for read-only
+legacy databases and exact comparison queries before response limits apply.
+Raw samples, latest values, identities and valid weighted buckets are preserved.
+
+For exact workload targets, persisted alert state supplies continuity deadlines
+for sustained pending and active episodes in the current boot and rule set.
+The collector first selects up to three impending deadlines, then fills the
+remaining four-query page from a circular cursor. This reserves at least one
+fair discovery slot when the inventory exceeds the per-cycle budget. Repeated
+failed attempts are deprioritized behind unattempted threatened episodes.
+The cursor and attempt timestamps are committed atomically with the collection.
+A missed pending deadline cannot establish continuous violation; an active
+incident remains until observed recovery, replacement or existing expiry.
+Immediate and counter rules still receive rotating observations. Wildcard rules
+retain the existing rotating history coverage. The nominal cycle duration and
+last observed cycle spacing inform the coverage warning; no real-time scheduling
+guarantee is asserted. Overloaded schedules and missing rule measurements are
+reported in the existing collection warning rather than relaxing the alert
+continuity contract or expanding the privileged monitoring surface.
+
+
+## Optional accelerator history (0.36.0)
+
+In the existing personal or system monitor configuration, set:
+
+```json
+{"collection":{"accelerator_history":true,"accelerator_history_vendor":true,"accelerator_history_interval":300}}
+```
+
+Both opt-ins default to false. Vendor queries are not necessary for Intel VPU
+sysfs observations; the vendor flag additionally permits NVIDIA utility calls.
+The separate existing `--vendor-health` flag retains its health-counter behavior.
+The scheduler reserves at most 128 rotating accelerator series per due cycle and
+reuses an accelerator query if both optional collectors are due. Failed attempts
+are recorded, not retried in a tight loop. Device evidence is bound to boot and
+physical device/driver identity or link endpoints. Unknown or unclassified values
+are omitted. Use `processes system-history --search nvlink` or `--search accel:`
+with the intended history scope. In the desktop System History page, search and
+pin the exact series. Time-weighted rates are sample-and-hold estimates across
+covered intervals, not continuous traffic totals. Cumulative counts are excluded.
+
+
+### NVLink identity consistency (0.37.0)
+
+Both optional vendor-health and accelerator-history collection now retain
+NVLink error counters using the same `events` unit and boot-qualified endpoint
+identity. The existing history writer deduplicates identical series in a cycle.
+Unverified raw errors are visible in live observations but are not persisted.
+Older vendor-health records remain available under their original `counter`
+unit and boot-only identity; they are not merged or retroactively relabeled.
+Endpoint replacements begin separate series. Errors remain cumulative counters
+and do not enter time-weighted history. Other vendor-health counters retain
+their existing contracts.
+
+## Extended specialist history (0.38.0)
+
+When `perf_history` is enabled, the optional `perf_history_targets` list
+replaces the default host selection. For example:
+
+```json
+{"collection":{"perf_history":true,"perf_history_interval":300,"perf_history_targets":[{"kind":"host"},{"kind":"cpu","cpu":2},{"kind":"pid","pid":1234,"start_ticks":"987654","boot_id":"11111111-2222-3333-4444-555555555555"},{"kind":"cgroup","path":"/system.slice/example.service"}]}}
+```
+
+Use the exact PID and start ticks from a live process observation and the
+boot ID from `/proc/sys/kernel/random/boot_id`; this example is not a live
+target. PID targets from a different boot are skipped. Each due cycle attempts one of at most sixteen distinct
+targets in configured order. Failed attempts advance the cursor. The revisit
+interval is at least the configured interval multiplied by target count, and
+can be longer if monitoring is delayed. The existing ten-series reservation
+and six-second helper timeout are retained. Host series remain compatible;
+other targets are retained under `hardware:cpu:N`, `hardware:pid:PID:TICKS`
+and `hardware:workload:PATH`, with boot-qualified target evidence. Process
+selection explicitly stores the requested PID/start ticks and cgroup selection
+stores the requested path in the private configuration/history. No process
+command line is collected. The process must still have the same lifetime,
+and cgroup/CPU evidence must remain unchanged across the sample. Kernel
+permissions are unchanged. No automatic retargeting of a reused PID occurs.
+
+XDNA client allocation sums and visible-client counts, QAIC observed channel
+counts and Gaudi clocks join the optional accelerator rotation. XDNA client
+IDs and client busy counters are live-only. The visible-client/channel gauges
+are not eligible for time-weighted integration: coverage and population can
+change. Missing readings are not zero. No universal driver availability or
+physical utilization claim is made.

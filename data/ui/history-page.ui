@@ -138,6 +138,11 @@
                     </object>
                 </child>
                 <child>
+                    <object class="GtkButton" id="unit_history_button">
+                        <property name="label">Application unit history</property>
+                    </object>
+                </child>
+                <child>
                     <object class="GtkButton" id="retention_button">
                         <property name="label">Apply retention</property>
                     </object>

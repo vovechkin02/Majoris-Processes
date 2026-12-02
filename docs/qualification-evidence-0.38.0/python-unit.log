@@ -1,0 +1,35 @@
+.....................................................................usage: processes session-control [-h] --yes [--format {table,json,csv}]
+                                 target identity
+                                 {lock,activate,terminate,terminate-user}
+processes session-control: error: the following arguments are required: --yes
+..................................................................................................................................................usage: python3 -m unittest [-h] [--limit LIMIT] [--after AFTER]
+                           [--namespace NAMESPACE] [--pss-uid PSS_UID]
+                           [--numa-pid NUMA_PID]
+                           [--numa-start-ticks NUMA_START_TICKS]
+                           [--perf-pid PERF_PID]
+                           [--perf-start-ticks PERF_START_TICKS]
+                           [--perf-cpu PERF_CPU] [--perf-cgroup PERF_CGROUP]
+                           [--cgroup CGROUP]
+                           [--group-by {uid,workload,service,application,desktop-application}]
+                           [--scan-limit SCAN_LIMIT] [--search SEARCH]
+                           [--listening] [--all-namespaces] [--vendor]
+                           [--scope {personal,system}]
+                           [--since-hours SINCE_HOURS]
+                           [--resolution {5,60,900,3600}] [--journal]
+                           [--include-incidents]
+                           [--series-resource SERIES_RESOURCE]
+                           [--series-metric SERIES_METRIC]
+                           [--series-identity SERIES_IDENTITY]
+                           [--series-unit SERIES_UNIT] [--time-weighted]
+                           [--compare-series COMPARE_SERIES] [--user]
+                           [--runtime {docker,podman,docker-rootless,libvirt-system,libvirt-session,nspawn,containerd}]
+                           [--target TARGET] [--identity IDENTITY]
+                           [--action ACTION] [--persistent] [--retain |
+                           --retained] [--yes]
+                           {connections,namespaces,protocols,numa,storage,accelerators,system-history,system-events,system-diagnostics,metrics,service-details,timers,jobs,containers,service-control,runtime-control,manager-reload,system-availability,boot-diagnostics,health-config,health-config-save,exit-accounting,proportional-memory,hardware-counters}
+python3 -m unittest: error: argument --limit: Limit must be between 1 and 20000
+...................
+----------------------------------------------------------------------
+Ran 234 tests in 21.296s
+
+OK

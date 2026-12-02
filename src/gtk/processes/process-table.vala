@@ -533,7 +533,7 @@ namespace Processes {
                 case 29:
                     return format_count (sample.last_cpu);
                 case 30:
-                    return format_count (sample.policy);
+                    return sample.scheduling_policy_text ();
                 case 31:
                     return available_text (sample.context_switches);
                 case 32:

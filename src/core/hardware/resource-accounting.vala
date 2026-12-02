@@ -103,6 +103,15 @@ namespace Processes {
             });
         }
 
+        /** Copies display measurements without exposing the mutable client table. */
+        public HashTable<string, double?> copy_observations () {
+            var result = new HashTable<string, double?> (str_hash, str_equal);
+            clients.foreach ((key, value) => {
+                result.insert (key, value);
+            });
+            return result;
+        }
+
         /** Returns the busiest observed device/driver engine, not device-wide utilization. */
         public double peak () {
             if (!dirty) {

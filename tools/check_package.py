@@ -51,14 +51,15 @@ PACKAGE_PATHS = {
     "majoris-processes-core": (
         HELPER, SNAPSHOT, "usr/libexec/majoris-processes-workloads",
         *(f"{SYSTEM}/{name}.py" for name in (
-            "accelerators", "advanced_accounting", "connections", "exit_history", "health", "health_config", "health_events",
-            "history_monitor", "observations",
+            "accelerators", "advanced_accounting", "application_identity", "connections",
+            "exit_history", "health", "health_config", "health_events",
+            "history_monitor", "measurement_catalog", "observations",
             "performance", "runtime_commands", "runtime_history", "runtime_inventory", "service_admin",
             "system_diagnostics", "system_history", "system_main")),
         f"usr/share/polkit-1/actions/{APP_ID}.signal.policy",
         *(f"{HISTORY}/{name}" for name in (
-            "device_history.py", "direct_startup.py", "history_main.py", "nvml_history.py",
-            "pid_network.py", "sampling.py", "scope_accounting.py", "store.py",
+            "application_identity.py", "device_history.py", "direct_startup.py", "history_main.py",
+            "nvml_history.py", "pid_network.py", "sampling.py", "scope_accounting.py", "store.py",
             "libprocesses-history-gpu.so")),
         *(f"{DIAGNOSTICS}/{name}.py" for name in (
             "crash_records", "diagnostic_tools", "diagnostics_main", "dump_store", "wait_locks")),

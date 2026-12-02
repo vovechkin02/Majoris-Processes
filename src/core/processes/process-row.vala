@@ -114,6 +114,16 @@ namespace Processes {
             network.merge (child.network);
         }
 
+        /** Marks synthetic totals as partial when the inventory omitted process lifetimes. */
+        public void mark_incomplete () {
+            if (sample == null) {
+                cpu_partial = true;
+                memory_partial = true;
+                disk_partial = true;
+                energy_partial = true;
+            }
+        }
+
         /** Sums only known observations; two unknown observations remain unknown. */
         private double sum_known (double left, double right) {
             if (right < 0) {

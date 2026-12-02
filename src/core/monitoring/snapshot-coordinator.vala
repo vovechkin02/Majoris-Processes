@@ -46,11 +46,11 @@ namespace Processes {
 
         /** Returns a completed process observation, treated as immutable by every consumer. */
         internal ProcessSnapshot collect_processes (Cancellable request,
-            int64 baseline_max_us = BASELINE_MAX_US) throws Error {
+            int64 baseline_max_us = BASELINE_MAX_US, bool force = false) throws Error {
             acquire (ref process_lock, request);
             try {
                 request.set_error_if_cancelled ();
-                if (processes != null && get_monotonic_time () - process_completed < REUSE_US) {
+                if (!force && processes != null && get_monotonic_time () - process_completed < REUSE_US) {
                     return processes;
                 }
                 var result = process_reader.scan (request);

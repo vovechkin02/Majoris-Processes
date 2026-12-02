@@ -1,0 +1,8 @@
+processes=500 query='all' median_ms=0.117 max_ms=0.276 peak_bytes=18752
+processes=500 query='uid:25 worker-' median_ms=0.025 max_ms=0.028 peak_bytes=886
+processes=2000 query='all' median_ms=0.505 max_ms=0.644 peak_bytes=74176
+processes=2000 query='uid:25 worker-' median_ms=0.101 max_ms=0.174 peak_bytes=1099
+processes=10000 query='all' median_ms=4.080 max_ms=6.752 peak_bytes=747368
+processes=10000 query='uid:25 worker-' median_ms=0.754 max_ms=0.947 peak_bytes=3595
+processes=50000 query='all' median_ms=29.128 max_ms=139.461 peak_bytes=4171576
+processes=50000 query='uid:25 worker-' median_ms=2.977 max_ms=5.254 peak_bytes=18811

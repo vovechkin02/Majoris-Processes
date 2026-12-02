@@ -1,0 +1,1 @@
+{"schema_version": 1, "kind": "hardware-counters", "observed_realtime_us": 1796187478705613, "monotonic_us": 8771673975, "warning": "No matching observations or provider unavailable; Optional Linux perf utility unavailable", "rows": []}

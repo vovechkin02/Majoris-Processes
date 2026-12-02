@@ -80,6 +80,20 @@ namespace Processes {
                 });
                 sort_tree (roots);
             }
+            if (snapshot.shared_incomplete) {
+                var pending = new Queue<ListStore> ();
+                pending.push_tail (roots);
+                while (!pending.is_empty ()) {
+                    var siblings = pending.pop_head ();
+                    for (uint index = 0; index < siblings.get_n_items (); index++) {
+                        var row = (ProcessRow) siblings.get_item (index);
+                        row.mark_incomplete ();
+                        if (row.children.get_n_items () > 0) {
+                            pending.push_tail (row.children);
+                        }
+                    }
+                }
+            }
             return roots;
         }
 

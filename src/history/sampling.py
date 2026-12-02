@@ -11,7 +11,7 @@ from device_history import (BatteryObservation, StartupObservation, batteries, g
 from direct_startup import collect_direct
 from nvml_history import estimated_seconds, read_samples
 from pid_network import PayloadSnapshot, interval, read_snapshot
-from scope_accounting import (ScopeObservation, collect_scopes, generated_startup_units,
+from scope_accounting import (MAX_UNITS, ScopeObservation, collect_scopes, generated_startup_units,
                               scope_for_path, unit_for_path)
 
 MAX_PROCESSES = 8192
@@ -199,7 +199,10 @@ def read_process(directory: Path, uid: int, budget: list[int]) -> ProcessObserva
             return None
     except (OSError, UnicodeError):
         return None
-    if fields(text(directory / "status")).get("Uid", "").split() != uids:
+    current_group = next((line[3:] for line in text(directory / "cgroup").splitlines()
+                          if line.startswith("0::")), "")
+    if current_group != cgroup or fields(text(directory / "status")).get(
+            "Uid", "").split() != uids:
         return None
     return ProcessObservation(
         pid, last[0], image, app, name, first[1], first[2],
@@ -265,7 +268,8 @@ def completed_payload_lifetimes(root: Path, payload: PayloadSnapshot | None) -> 
 
 
 def sample(root: Path = Path("/proc"), power: Path = Path("/sys/class/powercap"),
-           uid: int | None = None, after_pid: int = 0) -> Snapshot:
+           uid: int | None = None, after_pid: int = 0,
+           previous_units: set[str] | None = None) -> Snapshot:
     """Collect a bounded snapshot without root, command lines or environment data."""
     started = time.monotonic()
     wall_us = time.time_ns() // 1000
@@ -289,7 +293,11 @@ def sample(root: Path = Path("/proc"), power: Path = Path("/sys/class/powercap")
             busy = sum(values[index] for index in (0, 1, 2, 5, 6, 7))
     units = {unit for row in processes.values()
              if (unit := unit_for_path(row.cgroup, uid)) is not None}
-    scopes = collect_scopes(units, uid) if root == Path("/proc") else {}
+    # Retain previous unit names for one more observation, even after the last
+    # visible child has exited. The invocation token must still match.
+    selected = set(sorted(units)[:MAX_UNITS])
+    selected.update(sorted((previous_units or set()) - selected)[:MAX_UNITS - len(selected)])
+    scopes = collect_scopes(selected, uid) if root == Path("/proc") else {}
     battery = batteries() if root == Path("/proc") else []
     startups = []
     if root == Path("/proc"):
@@ -392,6 +400,40 @@ def account_network(previous: Snapshot, current: Snapshot, usage: dict[str, Usag
         row = usage[app]
         row.received = add_optional(row.received, delta(old.received, scope.received))
         row.sent = add_optional(row.sent, delta(old.sent, scope.sent))
+
+
+def unit_usage(previous: Snapshot, current: Snapshot) -> list[dict]:
+    """Retain independent same-invocation unit deltas, including unseen child tasks.
+
+    These counters overlap process samples and must never be added to them.
+    Unit membership is authoritative for unit accounting, not exact desktop identity.
+    """
+    elapsed = current.monotonic - previous.monotonic
+    if (not 0 < elapsed <= MAX_GAP_SECONDS or current.wall < previous.wall or
+            current.uid != previous.uid):
+        return []
+    result = []
+    old_owners, new_owners = scope_owners(previous), scope_owners(current)
+    for path, scope in current.scopes.items():
+        old = previous.scopes.get(path)
+        if (old is None or scope.path != path or old.path != path or
+                scope.invocation != old.invocation or
+                scope.unit != old.unit or unit_for_path(path, current.uid) != scope.unit):
+            continue
+        owners = old_owners.get(path, set()) | new_owners.get(path, set())
+        app = next(iter(owners)) if len(owners) == 1 else None
+        if app is not None and not app.startswith('app:'):
+            app = None
+        cpu = delta(old.cpu_ns, scope.cpu_ns)
+        values = {'cpu_seconds': None if cpu is None else cpu / 1e9,
+                  'read_bytes': delta(old.read, scope.read),
+                  'write_bytes': delta(old.write, scope.write),
+                  'received_bytes': delta(old.received, scope.received),
+                  'sent_bytes': delta(old.sent, scope.sent)}
+        if any(value is not None for value in values.values()):
+            result.append({'unit': scope.unit, 'app': app or '', 'seconds': elapsed,
+                           **values})
+    return result
 
 
 def aggregate(previous: Snapshot, current: Snapshot) -> list[Usage]:

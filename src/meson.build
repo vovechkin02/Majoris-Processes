@@ -28,6 +28,7 @@ core_sources = files(
   'core/processes/process-row.vala',
   'core/processes/process-sample.vala',
   'core/processes/process-snapshot.vala',
+  'core/processes/shared-processes.vala',
   'core/processes/process-view-model.vala',
   'core/processes/procfs-reader.vala',
   'core/processes/scope-network.vala',
@@ -118,12 +119,14 @@ system_path = get_option('libexecdir') / 'majoris-processes-system'
 install_data(
   'system/accelerators.py',
   'system/advanced_accounting.py',
+  'history/application_identity.py',
   'system/exit_history.py',
   'system/connections.py',
   'system/health.py',
   'system/health_config.py',
   'system/health_events.py',
   'system/history_monitor.py',
+  'system/measurement_catalog.py',
   'system/observations.py',
   'system/performance.py',
   'system/runtime_commands.py',
@@ -158,6 +161,7 @@ signal_helper = executable(
 )
 
 install_data(
+  'history/application_identity.py',
   'history/device_history.py',
   'history/direct_startup.py',
   'history/history_main.py',

@@ -159,6 +159,25 @@ class WorkloadTests(unittest.TestCase):
                 workloads.unit_ip_counters(row, False)
             self.assertIsNone(row['unit_ip_ingress_bytes'])
 
+    def test_unit_ip_invocation_revalidation(self) -> None:
+        """Expose history identity only after a second matching manager observation."""
+        rows, _ = workloads.scan(self.root, 'boot', self.path)
+        row = rows[0]
+        response = (f'ControlGroup={self.path}\nIPAccounting=yes\n'
+                    f'InvocationID={"a" * 32}\nIPIngressBytes=120\nIPEgressBytes=300')
+        with (patch.object(workloads, 'ROOT', self.root),
+              patch.object(workloads, 'boot_identity', return_value='boot'),
+              patch.object(workloads, 'manager_command', return_value=response) as manager):
+            workloads.unit_ip_counters(row, False)
+            self.assertEqual(row['unit_ip_invocation'], 'a' * 32)
+            self.assertGreater(row['unit_ip_monotonic_us'], 0)
+            self.assertEqual(row['unit_ip_ingress_bytes'], 120)
+            manager.side_effect = [response, response.replace('a' * 32, 'b' * 32)]
+            with self.assertRaisesRegex(ValueError, 'identity changed'):
+                workloads.unit_ip_counters(row, False)
+            self.assertIsNone(row['unit_ip_invocation'])
+            self.assertIsNone(row['unit_ip_ingress_bytes'])
+
     def test_freeze_and_persistence(self) -> None:
         """Freeze and thaw use exact manager commands; persistence is explicit for settings."""
         args = argparse.Namespace(path=self.path, identity='boot:1:2', action='freeze',

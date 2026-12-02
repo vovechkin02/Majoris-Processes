@@ -108,7 +108,7 @@
                 <child><object class="GtkDropDown" id="pss_group">
                     <property name="model"><object class="GtkStringList"><items>
                         <item>By UID</item><item>By workload</item><item>By service</item>
-                        <item>By application scope</item>
+                        <item>By application scope</item><item>By matched desktop ID</item>
                     </items></object></property>
                 </object></child>
                 <child><object class="GtkEntry" id="pss_uid">
@@ -155,6 +155,10 @@
                         <item>5-second buckets</item><item>1-minute buckets</item>
                         <item>15-minute buckets</item><item>Hourly buckets</item>
                     </items></object></property><property name="selected">1</property>
+                </object></child>
+                <child><object class="GtkCheckButton" id="history_weighted">
+                    <property name="label">Time-weighted estimates</property>
+                    <property name="tooltip-text">Minute, 15-minute and hourly covered intervals only</property>
                 </object></child>
             </object>
         </child>

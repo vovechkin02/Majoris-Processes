@@ -32,6 +32,7 @@ COUNTER_FILES = {
 }
 VALUE_FILES = (
     'cpu.weight', 'cpu.max', 'cpuset.cpus.effective', 'cpuset.mems.effective',
+    'cpuset.cpus', 'cpuset.mems',
     'memory.current', 'memory.peak', 'memory.min', 'memory.low', 'memory.high',
     'memory.max', 'memory.swap.current', 'memory.swap.max', 'pids.current',
     'pids.max', 'io.weight', 'io.max', 'cgroup.events', 'cgroup.freeze',
@@ -383,13 +384,16 @@ def unit_ip_counters(row: dict, user: bool) -> None:
     """Read one exact unit's cumulative IP counters without enabling accounting."""
     row['unit_ip_ingress_bytes'] = None
     row['unit_ip_egress_bytes'] = None
+    row['unit_ip_invocation'] = None
+    row['unit_ip_monotonic_us'] = None
     unit = row['unit']
     if unit is None or unit.startswith('-'):
         raise ValueError('Subtree root does not identify a unit')
     response = manager_command(user, ['show', '--property=ControlGroup',
                                        '--property=IPIngressBytes', '--property=IPEgressBytes',
-                                       '--property=IPAccounting', '--', unit])
+                                       '--property=IPAccounting', '--property=InvocationID', '--', unit])
     values = dict(line.split('=', 1) for line in response.splitlines() if '=' in line)
+    observed_us = time.monotonic_ns() // 1000
     if values.get('ControlGroup') != row['path']:
         raise ValueError('Unit does not match the observed cgroup')
     fd = open_group(ROOT, row['path'])
@@ -400,6 +404,23 @@ def unit_ip_counters(row: dict, user: bool) -> None:
         os.close(fd)
     if values.get('IPAccounting') != 'yes':
         raise ValueError('IP accounting is not enabled')
+    invocation = values.get('InvocationID', '')
+    if re.fullmatch(r'[0-9a-f]{32}', invocation) and invocation != '0' * 32:
+        response = manager_command(user, ['show', '--property=ControlGroup',
+                                           '--property=InvocationID', '--property=IPAccounting',
+                                           '--', unit])
+        after = dict(line.split('=', 1) for line in response.splitlines() if '=' in line)
+        if (after.get('ControlGroup') != row['path'] or after.get('InvocationID') != invocation
+                or after.get('IPAccounting') != 'yes'):
+            raise ValueError('Unit accounting identity changed')
+        fd = open_group(ROOT, row['path'])
+        try:
+            if identity(fd, boot_identity()) != row['identity']:
+                raise ValueError('Workload identity changed')
+        finally:
+            os.close(fd)
+        row['unit_ip_invocation'] = invocation
+        row['unit_ip_monotonic_us'] = observed_us
     for key, field in (('IPIngressBytes', 'unit_ip_ingress_bytes'),
                        ('IPEgressBytes', 'unit_ip_egress_bytes')):
         value = number(values.get(key))
@@ -431,6 +452,33 @@ def verify_target(path: str, expected: str, user: bool) -> str:
     return unit
 
 
+def numa_nodes(value: str) -> set[int]:
+    """Parse a bounded kernel node list, refusing malformed or excessive ranges."""
+    if not value or len(value) > 4096:
+        raise ValueError('NUMA node mask unavailable or invalid')
+    nodes = set()
+    for token in value.split(','):
+        if not re.fullmatch(r'[0-9]{1,5}(?:-[0-9]{1,5})?', token):
+            raise ValueError('Invalid NUMA node mask')
+        bounds = [int(part) for part in token.split('-')]
+        if bounds[0] > bounds[-1] or bounds[-1] > 65535:
+            raise ValueError('Invalid NUMA node range')
+        nodes.update(range(bounds[0], bounds[-1] + 1))
+    return nodes
+
+
+def validate_numa_parent(path: str, value: str) -> None:
+    """Reject node requests outside the observed parent's effective memory-node mask."""
+    parent = path.rpartition('/')[0] or '/'
+    fd = open_group(ROOT, parent)
+    try:
+        effective = read_text(fd, 'cpuset.mems.effective')
+    finally:
+        os.close(fd)
+    if effective is None or not numa_nodes(value).issubset(numa_nodes(effective)):
+        raise ValueError('Requested NUMA nodes are outside the parent effective mask or unavailable')
+
+
 def control(args: argparse.Namespace) -> dict:
     """Apply allowlisted properties or freeze/thaw through the selected systemd manager."""
     if not args.yes:
@@ -447,6 +495,8 @@ def control(args: argparse.Namespace) -> dict:
             raise ValueError('Freeze and thaw do not accept property values or persistence')
         command = [args.action]
     unit = verify_target(args.path, args.identity, args.user)
+    if args.action == 'set' and args.property == 'AllowedMemoryNodes':
+        validate_numa_parent(args.path, args.value)
     # Revalidate immediately before the request. The manager does not accept an inode token.
     if verify_target(args.path, args.identity, args.user) != unit:
         raise ValueError('Workload identity changed')
@@ -454,9 +504,26 @@ def control(args: argparse.Namespace) -> dict:
     if args.action == 'set':
         command.append(assignment)
     manager_command(args.user, command, args.authorize)
-    return snapshot('workload-control', [{'path': args.path, 'unit': unit,
-                    'action': args.action, 'status': 'systemd accepted operation',
-                    'persistent': args.persistent}],
+    row = {'path': args.path, 'unit': unit, 'action': args.action,
+           'status': 'systemd accepted operation', 'persistent': args.persistent}
+    if args.action == 'set' and args.property == 'AllowedMemoryNodes':
+        row['requested_memory_nodes'] = args.value
+        row['effective_memory_nodes'] = None
+        row['memory_nodes_match'] = None
+        try:
+            fd = open_group(ROOT, args.path)
+            try:
+                if identity(fd, boot_identity()) == args.identity:
+                    row['effective_memory_nodes'] = read_text(fd, 'cpuset.mems.effective')
+                    if row['effective_memory_nodes']:
+                        row['memory_nodes_match'] = (numa_nodes(args.value) ==
+                                                     numa_nodes(row['effective_memory_nodes']))
+            finally:
+                os.close(fd)
+        except (OSError, ValueError):
+            # Systemd already accepted the request; do not imply rollback.
+            pass
+    return snapshot('workload-control', [row],
                     'Refresh to verify effective settings; manager requests are not inode-atomic.')
 
 

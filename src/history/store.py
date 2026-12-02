@@ -164,6 +164,24 @@ def connect(directory: Path) -> Iterator[sqlite3.Connection]:
                 db.execute("ALTER TABLE startup_history ADD COLUMN provenance TEXT "
                            "NOT NULL DEFAULT 'unit-login-window'")
                 db.execute("PRAGMA user_version=6")
+        # Additive companion table: old v6 readers and writers retain their contract.
+        with db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS unit_usage (
+                    day INTEGER NOT NULL, unit TEXT NOT NULL, app TEXT NOT NULL,
+                    seconds REAL NOT NULL, cpu_seconds REAL, read_bytes REAL,
+                    write_bytes REAL, received_bytes REAL, sent_bytes REAL,
+                    PRIMARY KEY(day,unit,app)
+                ) WITHOUT ROWID
+            """)
+            db.execute("CREATE TABLE IF NOT EXISTS unit_usage_generation "
+                       "(id INTEGER PRIMARY KEY CHECK(id=1), generation INTEGER NOT NULL)")
+            generation = db.execute("SELECT generation FROM settings").fetchone()[0]
+            old = db.execute("SELECT generation FROM unit_usage_generation WHERE id=1").fetchone()
+            if old is None or old[0] != generation:
+                db.execute("DELETE FROM unit_usage")
+                db.execute("INSERT OR REPLACE INTO unit_usage_generation VALUES (1,?)",
+                           (generation,))
         yield db
     finally:
         db.close()
@@ -178,6 +196,7 @@ def prune(db: sqlite3.Connection, now: int, retention: int) -> None:
     """Remove buckets outside the inclusive UTC calendar-day retention window."""
     cutoff = now // DAY_SECONDS - retention + 1
     db.execute("DELETE FROM usage WHERE day < ?", (cutoff,))
+    db.execute("DELETE FROM unit_usage WHERE day < ?", (cutoff,))
     db.execute("DELETE FROM battery_history WHERE bucket < ?",
                (cutoff * DAY_SECONDS // BATTERY_BUCKET_SECONDS,))
     db.execute("DELETE FROM startup_history WHERE observed < ?", (cutoff * DAY_SECONDS,))
@@ -185,7 +204,8 @@ def prune(db: sqlite3.Connection, now: int, retention: int) -> None:
 
 def write_interval(db: sqlite3.Connection, generation: int, now: int,
                    records: list[Usage], battery: list[BatteryObservation] | None = None,
-                   startup: list[StartupObservation] | None = None) -> bool:
+                   startup: list[StartupObservation] | None = None,
+                   units: list[dict] | None = None) -> bool:
     """Commit one interval atomically unless a reset invalidated its baseline."""
     with db:
         db.execute("BEGIN IMMEDIATE")
@@ -199,6 +219,24 @@ def write_interval(db: sqlite3.Connection, generation: int, now: int,
                                row.read, row.write, row.gpu, row.energy, row.last_seen,
                                row.received, row.sent, row.payload_received, row.payload_sent,
                                row.nvml_seconds))
+        for unit in units or []:
+            db.execute("""
+                INSERT INTO unit_usage VALUES (?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(day,unit,app) DO UPDATE SET
+                    seconds=seconds+excluded.seconds,
+                    cpu_seconds=CASE WHEN excluded.cpu_seconds IS NULL THEN cpu_seconds
+                        ELSE coalesce(cpu_seconds,0)+excluded.cpu_seconds END,
+                    read_bytes=CASE WHEN excluded.read_bytes IS NULL THEN read_bytes
+                        ELSE coalesce(read_bytes,0)+excluded.read_bytes END,
+                    write_bytes=CASE WHEN excluded.write_bytes IS NULL THEN write_bytes
+                        ELSE coalesce(write_bytes,0)+excluded.write_bytes END,
+                    received_bytes=CASE WHEN excluded.received_bytes IS NULL THEN received_bytes
+                        ELSE coalesce(received_bytes,0)+excluded.received_bytes END,
+                    sent_bytes=CASE WHEN excluded.sent_bytes IS NULL THEN sent_bytes
+                        ELSE coalesce(sent_bytes,0)+excluded.sent_bytes END
+            """, (now // DAY_SECONDS, *(unit[key] for key in (
+                'unit', 'app', 'seconds', 'cpu_seconds', 'read_bytes', 'write_bytes',
+                'received_bytes', 'sent_bytes'))))
         for row in battery or []:
             db.execute("""
                 INSERT INTO battery_history VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -237,11 +275,32 @@ def reset(db: sqlite3.Connection) -> None:
     with db:
         db.execute("BEGIN IMMEDIATE")
         db.execute("DELETE FROM usage")
+        db.execute("DELETE FROM unit_usage")
         db.execute("DELETE FROM battery_history")
         db.execute("DELETE FROM startup_history")
         db.execute("UPDATE settings SET generation=generation+1,last_sample=0")
+        db.execute("UPDATE unit_usage_generation SET generation=(SELECT generation FROM settings)")
     # A busy reader can defer checkpointing; this is not a secure-erasure promise.
     db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+
+def unit_report(db: sqlite3.Connection, days: int, now: int | None = None) -> tuple:
+    """Report separately retained application-unit observations within personal retention."""
+    if days not in PERIOD_CHOICES:
+        raise ValueError('Unsupported report period')
+    now = int(time.time()) if now is None else now
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        retention, _, last = configuration(db)
+        prune(db, now, retention)
+        cutoff = now // DAY_SECONDS - min(days or retention, retention) + 1
+        rows = db.execute("""
+            SELECT unit,app,sum(seconds),sum(cpu_seconds),sum(read_bytes),sum(write_bytes),
+                   sum(received_bytes),sum(sent_bytes)
+            FROM unit_usage WHERE day>=? GROUP BY unit,app
+            ORDER BY unit,app LIMIT ?
+        """, (cutoff, MAX_REPORT_ROWS + 1)).fetchall()
+    return retention, last, len(rows) > MAX_REPORT_ROWS, rows[:MAX_REPORT_ROWS]
 
 
 def report(db: sqlite3.Connection, days: int, now: int | None = None) -> tuple:

@@ -1,0 +1,7 @@
+dpkg-source: warning: extracting unsigned source package (majoris-processes_0.34.0.dsc)
+dpkg-source: info: extracting majoris-processes in /tmp/mp34-roundtrip/Majoris-Processes
+dpkg-source: info: unpacking majoris-processes_0.34.0.tar.xz
+tar: Majoris-Processes/debian/rules: time stamp 2026-12-02 04:00:00 is 2263.920776203 s in the future
+tar: Majoris-Processes/src/core/monitoring/snapshot-coordinator.vala: time stamp 2026-12-02 04:00:00 is 2263.894608062 s in the future
+tar: Majoris-Processes/src/core/services/systemd-client.vala: time stamp 2026-12-02 04:00:00 is 2263.892593922 s in the future
+tar: Majoris-Processes/src/gtk/system/health-rule-editor.vala: time stamp 2026-12-02 04:00:00 is 2263.888072417 s in the future

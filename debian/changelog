@@ -1,3 +1,82 @@
+majoris-processes (0.38.0) unstable; urgency=medium
+
+  * Collect bounded AMD XDNA DRM client allocation and optional busy-time observations.
+  * Read documented Qualcomm QAIC channel states and Habana Gaudi clock fields.
+  * Rotate explicitly configured host, CPU, process and cgroup performance targets.
+  * Retain qualified target identities and distinguish interval samples from gauges.
+
+ -- Majoris project <maintainer@localhost>  Wed, 02 Dec 2026 15:48:00 +1100
+
+majoris-processes (0.37.0) unstable; urgency=medium
+
+  * Reject repeated NVLink fields even when earlier values are malformed.
+  * Require complete paired transmit and receive counters for throughput.
+  * Qualify retained NVLink errors against the same endpoint identities.
+  * Unify vendor-health and accelerator history series for qualified link errors.
+
+ -- Majoris project <maintainer@localhost>  Wed, 02 Dec 2026 15:31:00 +1100
+
+majoris-processes (0.36.0) unstable; urgency=medium
+
+  * Inspect real-time thread policies and support confirmed normal restoration.
+  * Report targeted NUMA mappings and effective workload masks.
+  * Estimate NVLink payload rates from paired topology-validated observations.
+  * Retain optional bounded accelerator measurements and AMD XDNA metadata.
+  * Expose specialist observations in graphical and terminal interfaces.
+
+ -- Majoris project <maintainer@localhost>  Wed, 02 Dec 2026 15:10:00 +1100
+
+majoris-processes (0.35.0) unstable; urgency=medium
+
+  * Stream bounded shared process pages from a single private inventory.
+  * Reuse grouped and advanced process observations with explicit coverage.
+  * Require a fresh live scan before acting on cached targets.
+  * Preserve exact 64-bit snapshot continuation tokens.
+
+ -- Majoris project <maintainer@localhost>  Wed, 02 Dec 2026 14:51:31 +1100
+
+majoris-processes (0.34.0) unstable; urgency=medium
+
+  * Classify historical gauges, rates and counters by provider contract.
+  * Exclude invalid legacy weighted observations without rewriting source history.
+  * Schedule sustained workload health checks by observation deadline while
+    preserving fair discovery and reporting insufficient monitoring coverage.
+
+ -- Majoris project <maintainer@localhost>  Wed, 02 Dec 2026 15:00:00 +1100
+
+majoris-processes (0.33.0) unstable; urgency=medium
+
+  * Add opt-in shared flat process presentation and generation-aware pagination.
+  * Add restricted real-time policy changes, process NUMA observations, optional
+    NVLink counters and Intel VPU telemetry.
+
+ -- Majoris project <maintainer@localhost>  Wed, 02 Dec 2026 14:00:00 +1100
+
+majoris-processes (0.32.0) unstable; urgency=medium
+
+  * Retain independent application-unit accounting and inferred startup candidates.
+  * Add desktop-ID PSS grouping, rotating multi-UID PSS and optional perf history.
+  * Retain bounded time-weighted history estimates with explicit coverage.
+
+ -- Majoris project <maintainer@localhost>  Wed, 02 Dec 2026 13:32:00 +1100
+
+majoris-processes (0.31.0) unstable; urgency=medium
+
+  * Expose confirmed logind and startup management through the headless interface.
+  * Add personal application history reports and validated health configuration writes.
+  * Extend terminal administration, soft limits and graceful containerd task stop.
+
+ -- Majoris project <maintainer@localhost>  Wed, 02 Dec 2026 12:00:00 +1100
+
+majoris-processes (0.30.0) unstable; urgency=medium
+
+  * Retire incidents from verified replaced cgroup lifetimes without false recovery.
+  * Rotate dedicated workload health observations with a persistent bounded cursor.
+  * Validate source permissions and export clean Unix-mode-preserving source ZIPs.
+  * Retain the owner-reported Codex compilation corrections and qualify the changes.
+
+ -- Majoris project <maintainer@localhost>  Wed, 02 Dec 2026 11:52:00 +1100
+
 majoris-processes (0.29.0) unstable; urgency=medium
 
   * Strengthen package unit and opt-in activation verification.

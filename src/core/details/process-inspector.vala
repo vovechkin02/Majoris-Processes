@@ -255,7 +255,7 @@ namespace Processes {
         private void threads (string path, StringBuilder output, Cancellable request) throws Error {
             var task_path = Path.build_filename (path, "task");
             var directory = Dir.open (task_path);
-            output.append ("TID\tState\tCPU ticks\tNice\tCPU\tWait channel\tName\tStart ticks\n");
+            output.append ("TID\tState\tCPU ticks\tNice\tCPU\tWait channel\tName\tStart ticks\tPolicy\tRT priority\n");
             string? name;
             uint count = 0;
             while ((name = directory.read_name ()) != null) {
@@ -280,11 +280,12 @@ namespace Processes {
                     } catch (Error error) {
                         request.set_error_if_cancelled ();
                     }
-                    output.append_printf ("%s\t%s\t%s\t%d\t%s\t%s\t%s\t%s\n", name, sample.state,
+                    output.append_printf ("%s\t%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n", name, sample.state,
                         sample.cpu_ticks.to_string (), sample.nice_value,
                         sample.last_cpu < 0 ? "—" : sample.last_cpu.to_string (), wait,
                         sample.record.name.replace ("\t", "\\t").replace ("\n", "\\n"),
-                        sample.record.identity.start_time_ticks.to_string ());
+                        sample.record.identity.start_time_ticks.to_string (), sample.scheduling_policy_text (),
+                        sample.realtime_priority < 0 ? "—" : sample.realtime_priority.to_string ());
                 } catch (Error error) {
                     request.set_error_if_cancelled ();
                     output.append_printf ("%s\tUnavailable (thread exited or inaccessible)\n", name);

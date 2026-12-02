@@ -3,6 +3,12 @@ namespace Processes {
     internal sealed class ProcessSnapshot : Object {
         /** Observations indexed by the PID visible during this scan. */
         public HashTable<int, ProcessSample> samples { get; private set; }
+        /** True for read-only cached presentation; never a rate baseline. */
+        public bool shared { get; set; }
+        /** Number of validated lifetimes in the source cache before the desktop cap. */
+        public uint shared_rows { get; set; }
+        /** Whether the source or desktop observation is incomplete. */
+        public bool shared_incomplete { get; set; }
         /** Monotonic sample time in microseconds. */
         public int64 time_us { get; private set; }
         /** Realtime at completed process scan, used only to qualify fresh vendor samples. */

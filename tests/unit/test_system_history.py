@@ -21,7 +21,8 @@ from health import configuration
 from history_monitor import (collect_cycle, host_rows, service_rows, storage_rows,
                              workload_rows)
 from system_diagnostics import journal_summary
-from system_history import (DATABASE, TIERS, connection, query, record, writer_lock)
+from system_history import (DATABASE, TIERS, connection, incident_summary, query, record,
+                            writer_lock)
 
 RULE = {'id': 'cpu', 'resource': 'cpu', 'metric': 'Utilization', 'above': 90,
         'recover': 70, 'seconds': 60}
@@ -91,6 +92,62 @@ class SystemHistoryTests(unittest.TestCase):
         self.assertEqual(self.save([sample(95)], 240, rules=[RULE])[0]['state'], 'active')
         rows, _ = query(self.directory, 'system-events', 0, 60, 20)
         self.assertEqual([row['state'] for row in rows], ['active', 'recovered', 'active'])
+
+    def test_workload_replacement_ends_active_incidents(self) -> None:
+        """End every old rule at a replaced path without claiming threshold recovery."""
+        resource = 'workload:/system.slice/test.service'
+        rules = [{**RULE, 'resource': 'workload:*', 'seconds': 0},
+                 {**RULE, 'id': 'other', 'resource': resource, 'seconds': 0}]
+        old = {**sample(95, 'boot-a:1:2'), 'resource': resource}
+        self.assertEqual(len(self.save([old], 0, rules=rules)), 2)
+        self.assertEqual(self.save([], 30, rules=rules), [])
+        # An unrelated metric can prove replacement, but not the old rule's recovery.
+        new = {**old, 'identity': 'boot-a:1:3', 'metric': 'Memory', 'value': 10}
+        events = self.save([new], 60, rules=rules)
+        self.assertEqual([event['state'] for event in events], ['ended', 'ended'])
+        self.assertTrue(all(event['value'] is None for event in events))
+        with connection(self.directory, write=False) as database:
+            self.assertEqual(incident_summary(database), [])
+            self.assertEqual(database.execute('SELECT count(*) FROM alert_state').fetchone()[0], 0)
+        self.assertEqual(self.save([new], 90, rules=rules), [])
+        rows, _ = query(self.directory, 'system-events', 0, 60, 20)
+        self.assertTrue(any('recovery not observed' in row['detail'] for row in rows))
+
+    def test_workload_ambiguous_lifetimes_and_counter_reset(self) -> None:
+        """Withhold transitions for ambiguous paths and discard obsolete counter baselines."""
+        resource = 'workload:/test.service'
+        rules = [{**RULE, 'resource': resource, 'seconds': 0},
+                 {'id': 'count', 'resource': resource, 'metric': 'Count', 'counter': True}]
+        old = {**sample(95, 'boot-a:1:2'), 'resource': resource}
+        count = {**old, 'metric': 'Count', 'value': 10}
+        self.save([old, count], 0, rules=rules)
+        new = {**old, 'identity': 'boot-a:1:3', 'value': 20}
+        self.assertEqual(self.save([old, new], 30, rules=rules), [])
+        self.assertEqual(self.save([{**old, 'identity': 'invalid'}], 60, rules=rules), [])
+        self.assertEqual(self.save([{**new, 'identity': 'boot-b:1:3'}], 90, rules=rules), [])
+        with connection(self.directory, write=False) as database:
+            self.assertEqual(incident_summary(database)[0]['count'], 1)
+        events = self.save([new, {**new, 'metric': 'Count', 'value': 200}], 120,
+                           rules=rules)
+        self.assertEqual([event['state'] for event in events], ['ended'])
+        self.assertEqual(self.save([{**new, 'metric': 'Count', 'value': 203}], 150,
+                                   rules=rules)[0]['value'], 3)
+        with connection(self.directory, write=False) as database:
+            self.assertEqual(incident_summary(database), [])
+
+    def test_replaced_pending_workload_requires_new_duration(self) -> None:
+        """Require a new sustained interval after a verified pending lifetime replacement."""
+        rule = {**RULE, 'resource': 'workload:/test'}
+        old = {**sample(95, 'boot-a:1:2'), 'resource': rule['resource']}
+        new = {**old, 'identity': 'boot-a:1:3'}
+        self.assertEqual(self.save([old], 0, rules=[rule]), [])
+        self.assertEqual(self.save([old], 30, rules=[rule]), [])
+        self.assertEqual(self.save([new], 60, rules=[rule]), [])
+        self.assertEqual(self.save([new], 90, rules=[rule]), [])
+        self.assertEqual(self.save([new], 120, rules=[rule])[0]['state'], 'active')
+        with connection(self.directory, write=False) as database:
+            identities = [row[0] for row in database.execute('SELECT identity FROM alert_state')]
+        self.assertEqual(identities, ['boot-a:1:3'])
 
     def test_gap_reset_and_counter(self) -> None:
         """Reject stale sustained intervals, counter resets and cross-boot differences."""

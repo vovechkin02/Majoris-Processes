@@ -5,6 +5,7 @@ import argparse
 import csv
 from datetime import datetime, timezone
 import fcntl
+import json
 import os
 from pathlib import Path
 import signal
@@ -15,12 +16,12 @@ import threading
 import time
 from urllib.parse import quote
 
-from sampling import aggregate, sample
+from sampling import aggregate, sample, unit_usage
 from pid_network import read_snapshot
 from scope_accounting import collect_scopes, MAX_UNITS
 from store import (PERIOD_CHOICES, RETENTION_CHOICES, configuration, connect, device_report,
                    private_directory, report, reset, set_retention, state_directory,
-                   write_interval)
+                   unit_report, write_interval)
 
 UNIT = "majoris-processes-history.service"
 INTERVAL_SECONDS = 5
@@ -49,13 +50,15 @@ def collector(directory: Path) -> int:
             previous = sample(after_pid=cursor)
             warned = False
             while not stopped.wait(INTERVAL_SECONDS):
-                current = sample(after_pid=cursor)
+                current = sample(after_pid=cursor,
+                                 previous_units={scope.unit for scope in previous.scopes.values()})
                 if current.coverage_limited and not warned:
                     print('App History process inventory is paged; accounting is partial.',
                           file=sys.stderr, flush=True)
                 warned = current.coverage_limited
                 if not write_interval(db, generation, current.wall, aggregate(previous, current),
-                                      current.batteries, current.startups):
+                                      current.batteries, current.startups,
+                                      unit_usage(previous, current)):
                     generation = configuration(db)[1]
                     # Rebaseline after observing the reset; no pre-reset interval survives.
                     cursor = 0
@@ -109,6 +112,74 @@ def wire_report(result: tuple, state: str) -> None:
         print("\t".join(strings))
 
 
+def json_report(result: tuple, state: str, days: int) -> None:
+    """Expose the same bounded personal report with explicit metric provenance."""
+    retention, last, truncated, rows = result
+    fields = ('application_id', 'name', 'cpu_seconds', 'runtime_seconds',
+              'average_rss_bytes', 'peak_rss_bytes', 'read_bytes', 'write_bytes',
+              'gpu_engine_seconds', 'estimated_cpu_package_joules', 'last_seen',
+              'unit_ip_received_bytes', 'unit_ip_sent_bytes', 'payload_received_bytes',
+              'payload_sent_bytes', 'estimated_nvml_engine_seconds')
+    print(json.dumps({
+        'schema_version': 1, 'kind': 'app-history',
+        'observed_realtime_us': time.time_ns() // 1000,
+        'monotonic_us': time.monotonic_ns() // 1000,
+        'warning': ('Personal sampled usage; RSS may include shared pages; '
+                    'unit IP and socket payload are separate observations. '
+                    'Energy and NVIDIA engine time are estimates.' +
+                    (' Report row limit reached.' if truncated else '')),
+        'retention_days': retention, 'period_days': days,
+        'last_observed': last, 'collection_state': state, 'truncated': truncated,
+        'rows': [dict(zip(fields, row)) for row in rows],
+    }, ensure_ascii=True, allow_nan=False))
+
+
+def unit_json_report(result: tuple, days: int) -> None:
+    """Emit independent unit counters without changing the existing history wire schema."""
+    retention, last, truncated, rows = result
+    fields = ('unit', 'observed_application_id', 'observed_interval_seconds',
+              'cpu_seconds', 'read_bytes', 'write_bytes', 'unit_ip_received_bytes',
+              'unit_ip_sent_bytes')
+    print(json.dumps({'schema_version': 1, 'kind': 'app-history',
+        'observed_realtime_us': time.time_ns() // 1000,
+        'monotonic_us': time.monotonic_ns() // 1000,
+        'warning': ('Independent same-invocation systemd unit counters include short-lived '
+                    'children where accounting is enabled. Never add to sampled App History. '
+                    'Application identity may be unavailable; intervals are partial.' +
+                    (' Report row limit reached.' if truncated else '')),
+        'accounting_basis': 'systemd-unit', 'retention_days': retention,
+        'period_days': days, 'last_observed': last, 'truncated': truncated,
+        'rows': [dict(zip(fields, row)) for row in rows]}, ensure_ascii=True, allow_nan=False))
+
+
+def unit_text_report(result: tuple) -> None:
+    """Render a bounded human-readable unit report for the graphical history page."""
+    _, _, truncated, rows = result
+    print('Independent systemd application-unit counters, not additive to sampled App History.')
+    print('Only same-invocation intervals are retained; child tasks may have exited unseen.\n')
+    for unit, app, seconds, cpu, read, write, received, sent in rows:
+        print(f'{unit} | observed application: {app or "Unavailable"}')
+        print(f'  Observed intervals: {seconds:.1f} s | CPU: '
+              f'{cpu if cpu is not None else "Unavailable"} s')
+        for label, value in (('Read', read), ('Write', write), ('IP received', received),
+                             ('IP sent', sent)):
+            print(f'  {label}: {value if value is not None else "Unavailable"} B')
+        print()
+    if not rows:
+        print('No retained application-unit observations.')
+    if truncated:
+        print('Report limited; choose a shorter period.')
+
+
+def history_control_result(action: str) -> None:
+    """Report an explicit history configuration operation in the common JSON envelope."""
+    print(json.dumps({'schema_version': 1, 'kind': 'app-history-control',
+                      'observed_realtime_us': time.time_ns() // 1000,
+                      'monotonic_us': time.monotonic_ns() // 1000,
+                      'warning': 'Refresh personal history to verify collection state.',
+                      'rows': [{'action': action, 'status': 'request completed'}]}))
+
+
 def safe_csv_text(value: str) -> str:
     """Neutralize formula-like spreadsheet cells without modifying the stored name."""
     return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
@@ -139,12 +210,12 @@ def device_text(result: tuple) -> None:
     if not battery:
         print("No retained battery observations.")
     print("\nStartup observations (UTC, within 120 seconds of a graphical login)")
-    print("Unit login-window counters or marked direct launch observations; not exact readiness.")
-    for observed, unit, source, cpu, read, write, *_ in startup:
+    print("Unit login-window counters, marked launches or inferred literal-command candidates; not readiness.")
+    for observed, unit, source, cpu, read, write, *_, provenance in startup:
         stamp = datetime.fromtimestamp(observed, timezone.utc).isoformat(timespec="seconds")
         print(f"{stamp} | {unit} | CPU {cpu / 1e9 if cpu is not None else '—'} s"
               f" | read {read if read is not None else '—'} B"
-              f" | write {write if write is not None else '—'} B | {source}")
+              f" | write {write if write is not None else '—'} B | {source} | {provenance}")
     if not startup:
         print("No retained qualified startup observations.")
     if truncated:
@@ -159,6 +230,13 @@ def main(argv: list[str]) -> int:
         commands.add_parser(name)
     for name in ("report", "export", "devices", "startup-report", "battery-series"):
         commands.add_parser(name).add_argument("days", type=int, choices=PERIOD_CHOICES)
+    commands.add_parser("report-json").add_argument("days", type=int, choices=PERIOD_CHOICES)
+    for name in ("unit-report-json", "unit-report-text"):
+        commands.add_parser(name).add_argument("days", type=int, choices=PERIOD_CHOICES)
+    control = commands.add_parser("control-json")
+    control.add_argument("action", choices=("enable", "disable", "reset", "retention"))
+    control.add_argument("--days", type=int, choices=RETENTION_CHOICES)
+    control.add_argument("--yes", required=True, action="store_true")
     commands.add_parser("scopes").add_argument("units", nargs="+")
     commands.add_parser("retention").add_argument("days", type=int, choices=RETENTION_CHOICES)
     options = parser.parse_args(argv)
@@ -180,6 +258,19 @@ def main(argv: list[str]) -> int:
                                 "-" if scope.received is None else str(scope.received),
                                 "-" if scope.sent is None else str(scope.sent))))
             return 0
+        if options.command == "control-json":
+            if (options.action == "retention") != (options.days is not None):
+                raise ValueError("Supply retention days only for a retention change")
+            if options.action in ("enable", "disable"):
+                change_service(options.action == "enable")
+            else:
+                with connect(directory) as db:
+                    if options.action == "reset":
+                        reset(db)
+                    else:
+                        set_retention(db, options.days, int(time.time()))
+            history_control_result(options.action)
+            return 0
         if options.command == "collect":
             return collector(directory)
         if options.command in ("enable", "disable"):
@@ -192,6 +283,12 @@ def main(argv: list[str]) -> int:
                 set_retention(db, options.days, int(time.time()))
             elif options.command == "report":
                 wire_report(report(db, options.days), service_state())
+            elif options.command == "report-json":
+                json_report(report(db, options.days), service_state(), options.days)
+            elif options.command == "unit-report-json":
+                unit_json_report(unit_report(db, options.days), options.days)
+            elif options.command == "unit-report-text":
+                unit_text_report(unit_report(db, options.days))
             elif options.command == "export":
                 export_report(report(db, options.days))
             elif options.command == "devices":

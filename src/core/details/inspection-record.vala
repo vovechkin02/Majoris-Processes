@@ -42,8 +42,8 @@ namespace Processes {
             switch (section) {
                 case 2:
                     headings = { "TID", "State", "CPU ticks", "Nice", "CPU", "Wait channel",
-                        "Name", "Start ticks", "CPU (one core) %" };
-                    parse_tabs (text, 8);
+                        "Name", "Start ticks", "CPU (one core) %", "Policy", "RT priority" };
+                    parse_tabs (text, 10);
                     break;
                 case 3:
                     headings = { "FD", "Target" };
@@ -106,7 +106,19 @@ namespace Processes {
                 }
                 var fields = line.split ("\t", count);
                 if (fields.length >= 2) {
-                    rows.append (new InspectionRecord (fields));
+                    if (count == 10) {
+                        // Preserve the existing CPU-rate column and accept older eight-field reports.
+                        string[] values = {};
+                        for (int column = 0; column < 8; column++) {
+                            values += column < fields.length ? fields[column] : "—";
+                        }
+                        values += "—";
+                        values += fields.length > 8 ? fields[8] : "—";
+                        values += fields.length > 9 ? fields[9] : "—";
+                        rows.append (new InspectionRecord (values));
+                    } else {
+                        rows.append (new InspectionRecord (fields));
+                    }
                 }
             }
         }
@@ -194,6 +206,8 @@ namespace Processes {
                         values += row.cell (column);
                     }
                     values += "%.1f".printf ((double) (after - before) / ticks / seconds * 100);
+                    values += row.cell (9);
+                    values += row.cell (10);
                     rows.splice (index, 1, { new InspectionRecord (values) });
                 }
             }

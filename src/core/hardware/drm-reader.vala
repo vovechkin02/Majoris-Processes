@@ -189,7 +189,8 @@ namespace Processes {
                 return;
             }
             var prefix = device + "/" + driver + "/" + client;
-            bool accelerator = driver == "ivpu" || driver == "intel_vpu" || driver == "amdxdna";
+            bool accelerator = driver == "ivpu" || driver == "intel_vpu" ||
+                driver == "amdxdna" || driver == "amdxdna_accel_driver";
             foreach (var line in text.split ("\n")) {
                 int colon = line.index_of_char (':');
                 if (colon < 1) {

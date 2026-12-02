@@ -2,8 +2,10 @@
 
 import json
 from pathlib import Path
+import re
 import sqlite3
 
+from advanced_accounting import valid_perf_group
 from system_history import TIERS, numeric
 
 MAX_RULES = 64
@@ -62,6 +64,32 @@ DEFAULT_RULES = [
 ]
 
 
+def perf_history_target(target: object) -> tuple[str, list[str]]:
+    """Validate one explicit retained counter target and construct fixed backend options."""
+    if not isinstance(target, dict):
+        raise ValueError('Invalid hardware history target')
+    if target == {'kind': 'host'}:
+        return 'host', []
+    kind = target.get('kind')
+    if kind == 'cpu' and set(target) == {'kind', 'cpu'}:
+        cpu = target['cpu']
+        if type(cpu) is int and 0 <= cpu <= 1048575:
+            return f'cpu:{cpu}', ['--perf-cpu', str(cpu)]
+    if kind == 'pid' and set(target) == {'kind', 'pid', 'start_ticks', 'boot_id'}:
+        pid, ticks, boot = target['pid'], target['start_ticks'], target['boot_id']
+        if (isinstance(boot, str) and
+                re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', boot) and
+                type(pid) is int and 0 < pid < 2**31 and isinstance(ticks, str) and
+                ticks.isascii() and ticks.isdecimal() and len(ticks) <= 20 and
+                0 < int(ticks) < 2**64 and str(int(ticks)) == ticks):
+            return f'pid:{pid}:{ticks}', ['--perf-pid', str(pid), '--perf-start-ticks', ticks]
+    if kind == 'cgroup' and set(target) == {'kind', 'path'}:
+        path = target['path']
+        if valid_perf_group(path) and len(path) <= 900:
+            return 'workload:' + path, ['--perf-cgroup', path]
+    raise ValueError('Invalid hardware history target')
+
+
 def collection_settings(values: object) -> dict:
     """Validate bounded history targets and budgets; glob filters affect history only."""
     defaults = {'workload_path': '/', 'workload_limit': 48, 'service_limit': 128,
@@ -69,7 +97,12 @@ def collection_settings(values: object) -> dict:
                 'devices': ['*'], 'kernel_events': False, 'runtime_history': False,
                 'runtime_adapter': 'docker', 'runtime_limit': 8,
                 'pss_history_uid': None, 'pss_history_interval': 300,
-                'pss_history_scan_limit': 1024}
+                'pss_history_scan_limit': 1024, 'pss_history_uids': [],
+                'perf_history': False, 'perf_history_interval': 300,
+                'perf_history_targets': [{'kind': 'host'}],
+                'accelerator_history': False, 'accelerator_history_vendor': False,
+                'accelerator_history_interval': 300,
+                'workload_ip_history_paths': [], 'workload_ip_history_interval': 60}
     if not isinstance(values, dict) or set(values) - set(defaults):
         raise ValueError('Invalid collection configuration')
     result = {**defaults, **values}
@@ -83,7 +116,33 @@ def collection_settings(values: object) -> dict:
     uid = result['pss_history_uid']
     if uid is not None and (type(uid) is not int or not 0 <= uid < 2**32 - 1):
         raise ValueError('Invalid PSS history UID')
-    for key, minimum, maximum in (('pss_history_interval', 30, 3600),
+    uids = result['pss_history_uids']
+    if (not isinstance(uids, list) or len(uids) > 16 or
+            any(type(item) is not int or not 0 <= item < 2**32 - 1 for item in uids) or
+            len(set(uids)) != len(uids) or (uids and uid is not None)):
+        raise ValueError('Specify up to 16 distinct PSS history UIDs or one legacy UID')
+    paths = result['workload_ip_history_paths']
+    if (not isinstance(paths, list) or len(paths) > 16 or
+            any(not isinstance(path, str) or len(path) > 1000 or not path.startswith('/')
+                or any(part in ('', '.', '..') for part in path.split('/')[1:])
+                or '\x00' in path or not path.endswith(('.service', '.scope', '.slice'))
+                for path in paths) or len(set(paths)) != len(paths)):
+        raise ValueError('Specify up to 16 distinct exact systemd unit cgroup paths')
+    if type(result['perf_history']) is not bool:
+        raise ValueError('Invalid hardware history opt-in')
+    perf_targets = result['perf_history_targets']
+    if not isinstance(perf_targets, list) or not 1 <= len(perf_targets) <= 16:
+        raise ValueError('Specify one to sixteen hardware history targets')
+    resources = [perf_history_target(target)[0] for target in perf_targets]
+    if len(set(resources)) != len(resources):
+        raise ValueError('Hardware history targets must be distinct')
+    if (type(result['accelerator_history']) is not bool or
+            type(result['accelerator_history_vendor']) is not bool):
+        raise ValueError('Invalid accelerator history opt-in')
+    for key, minimum, maximum in (('accelerator_history_interval', 60, 3600),
+                                  ('perf_history_interval', 60, 3600),
+                                  ('workload_ip_history_interval', 30, 3600),
+                                  ('pss_history_interval', 30, 3600),
                                   ('pss_history_scan_limit', 1, 4096)):
         if type(result[key]) is not int or not minimum <= result[key] <= maximum:
             raise ValueError('Invalid PSS history budget: ' + key)
@@ -165,13 +224,79 @@ def matches(pattern: str, resource: str) -> bool:
     return resource.startswith(pattern[:-1]) if pattern.endswith('*') else resource == pattern
 
 
+def workload_boot(identity: str) -> str | None:
+    """Recognize the cgroup provider's boot, device and inode identity contract."""
+    parts = identity.rsplit(':', 2)
+    if len(parts) != 3 or not parts[0]:
+        return None
+    if any(not part.isascii() or not part.isdecimal() or len(part) > 20
+           for part in parts[1:]):
+        return None
+    if (any(str(int(part)) != part or int(part) >= 2**64 for part in parts[1:]) or
+            int(parts[2]) == 0):
+        return None
+    return parts[0]
+
+
+def retire_replaced_workloads(database: sqlite3.Connection, values: list[tuple],
+                              observed: int, rules: list[dict]
+                              ) -> tuple[list[dict], set[str]]:
+    """End superseded workload episodes without interpreting absence as recovery.
+
+    Only a single valid observed lifetime at the same path and boot proves
+    replacement. Conflicting observations cannot establish the current lifetime.
+    """
+    lifetimes = {}
+    for resource, identity, _metric, _unit, _value in values:
+        if resource.startswith('workload:/'):
+            lifetimes.setdefault(resource, set()).add(identity)
+    uncertain = {resource for resource, identities in lifetimes.items()
+                 if len(identities) != 1 or any(workload_boot(identity) is None
+                                                for identity in identities)}
+    current = {resource: next(iter(identities))
+               for resource, identities in lifetimes.items() if resource not in uncertain}
+    if not current:
+        return [], uncertain
+
+    rules_by_id = {rule['id']: rule for rule in rules}
+    events = []
+    previous = database.execute(
+        "SELECT rule,resource,identity,active FROM alert_state "
+        "WHERE resource LIKE 'workload:/%' ORDER BY rule,resource,identity").fetchall()
+    for rule_id, resource, identity, active in previous:
+        replacement = current.get(resource)
+        if (replacement is None or replacement == identity or
+                workload_boot(identity) != workload_boot(replacement)):
+            continue
+        database.execute('DELETE FROM alert_state WHERE rule=? AND resource=? AND identity=?',
+                         (rule_id, resource, identity))
+        rule = rules_by_id.get(rule_id)
+        if not active or rule is None:
+            continue
+        detail = (f'{rule_id}; Workload lifetime replaced: {identity} -> '
+                  f'{replacement}; previous incident ended, recovery not observed')
+        database.execute('INSERT INTO events(observed,resource,metric,state,value,detail) '
+                         'VALUES (?,?,?,?,?,?)',
+                         (observed, resource, rule['metric'], 'ended', None, detail))
+        events.append({'resource': resource, 'metric': rule['metric'], 'state': 'ended',
+                       'value': None, 'rule': rule_id})
+    return events, uncertain
+
+
+def continuity_window(interval: int) -> int:
+    """Return the maximum accepted gap for consecutive threshold observations."""
+    return max(interval * 3, 15)
+
+
 def evaluate(database: sqlite3.Connection, values: list[tuple], observed: int,
              rules: list[dict], interval: int) -> list[dict]:
-    """Evaluate observed values only; missing samples never resolve active incidents."""
-    events = []
+    """Evaluate observed values; retire only verified, superseded workload lifetimes."""
+    events, uncertain = retire_replaced_workloads(database, values, observed, rules)
     states = 0
     # Boot and cgroup lifetime identities are part of every state key.
     for resource, identity, metric, _unit, value in values:
+        if resource in uncertain:
+            continue
         for rule in rules:
             if states >= MAX_ALERT_STATES:
                 break
@@ -196,7 +321,7 @@ def evaluate(database: sqlite3.Connection, values: list[tuple], observed: int,
                     since = None
                     event = ('recovered', value, 'Recovery threshold observed')
                 elif bad and not active:
-                    if (old and 0 < observed-old['observed'] <= max(interval*3, 15) and
+                    if (old and 0 < observed-old['observed'] <= continuity_window(interval) and
                             old['since'] is not None):
                         since = old['since']
                     if observed-since >= rule['seconds']:

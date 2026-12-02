@@ -11,6 +11,8 @@ import sqlite3
 import stat
 import time
 
+from measurement_catalog import measurement_kind, weighted_eligible
+
 SYSTEM_DIRECTORY = Path('/var/lib/majoris-processes-system')
 DATABASE = 'history.sqlite3'
 TIERS = {5: 86400, 60: 7 * 86400, 900: 90 * 86400, 3600: 365 * 86400}
@@ -22,6 +24,8 @@ MAX_HEALTH_SERIES = 16384
 MAX_EVENTS = 10000
 MAX_QUERY_ROWS = 20000
 SCHEMA_VERSION = 1
+WEIGHTED_TIERS = (60, 900, 3600)
+MAX_WEIGHTED_GAP = 300
 
 
 def directory_for(scope: str) -> Path:
@@ -98,6 +102,7 @@ def connection(directory: Path, write: bool = False):
                 raise ValueError('System history database exceeds its size budget')
             database.execute(f'PRAGMA max_page_count={MAX_DATABASE_BYTES // page_size}')
             initialize(database)
+            initialize_weighted(database)
         elif database.execute('PRAGMA user_version').fetchone()[0] != SCHEMA_VERSION:
             raise ValueError('Unsupported system history database version')
         yield database
@@ -140,6 +145,71 @@ def initialize(database: sqlite3.Connection) -> None:
     ''')
 
 
+def initialize_weighted(database: sqlite3.Connection) -> None:
+    """Add optional aggregates without changing the established sample-table contract."""
+    with database:
+        database.execute("""
+            CREATE TABLE IF NOT EXISTS weighted_samples (
+                tier INTEGER, bucket INTEGER, resource TEXT, identity TEXT,
+                metric TEXT, unit TEXT, count INTEGER NOT NULL,
+                seconds INTEGER NOT NULL, integral REAL NOT NULL,
+                minimum REAL NOT NULL, maximum REAL NOT NULL,
+                PRIMARY KEY(tier,bucket,resource,identity,metric,unit)
+            ) WITHOUT ROWID
+        """)
+
+
+def compatible_clock(previous_token: str, token: str, elapsed: int,
+                     boot: str | None) -> bool:
+    """Reject realtime jumps inconsistent with the production monotonic sample token."""
+    if boot is None:
+        return True
+    prefix = boot + ':'
+    if not previous_token.startswith(prefix) or not token.startswith(prefix):
+        return False
+    try:
+        delta_us = int(token[len(prefix):]) - int(previous_token[len(prefix):])
+    except ValueError:
+        return False
+    return delta_us > 0 and abs(delta_us / 1_000_000 - elapsed) <= 2
+
+
+def record_weighted(database: sqlite3.Connection, values: list[tuple],
+                    previous: int, observed: int, retention: dict[int, int],
+                    interval: int) -> None:
+    """Integrate the previous gauge only across consecutive bounded observations.
+
+    Split covered time at bucket boundaries. Do not extrapolate counters, missing
+    series or gaps. The result is a sample-and-hold estimate, not continuous data.
+    """
+    if not 0 < observed - previous <= min(MAX_WEIGHTED_GAP, max(15, interval * 3)):
+        return
+    current = {row[:4] for row in values}
+    prior = database.execute('SELECT resource,identity,metric,unit,value FROM latest '
+                             'WHERE observed=?', (previous,))
+    for entry in prior:
+        key = tuple(entry[:4])
+        value = entry[4]
+        if (key not in current or not weighted_eligible(key[0], key[2], key[3]) or not numeric(value)):
+            continue
+        for tier in WEIGHTED_TIERS:
+            if tier not in retention:
+                continue
+            start = previous
+            while start < observed:
+                bucket = start - start % tier
+                end = min(observed, bucket + tier)
+                seconds = end - start
+                database.execute("""
+                    INSERT INTO weighted_samples VALUES (?,?,?,?,?,?,1,?,?,?,?)
+                    ON CONFLICT(tier,bucket,resource,identity,metric,unit) DO UPDATE SET
+                    count=count+1,seconds=seconds+excluded.seconds,
+                    integral=integral+excluded.integral,
+                    minimum=min(minimum,excluded.minimum),maximum=max(maximum,excluded.maximum)
+                """, (tier, bucket, *key, seconds, value * seconds, value, value))
+                start = end
+
+
 def numeric(value: object) -> bool:
     """Accept finite measured values, retaining valid zero and signed gauges."""
     return (type(value) in (int, float) and abs(value) <= 1e30 and math.isfinite(value))
@@ -163,6 +233,8 @@ def prune(database: sqlite3.Connection, now: int, retention: dict[int, int]) -> 
     """Expire each resolution independently and reclaim old fine buckets under pressure."""
     for tier, age in retention.items():
         database.execute('DELETE FROM samples WHERE tier=? AND bucket<?', (tier, now-age))
+        database.execute('DELETE FROM weighted_samples WHERE tier=? AND bucket<?',
+                         (tier, now-age))
     database.execute('DELETE FROM events WHERE observed<?', (now-retention[3600],))
     database.execute('DELETE FROM events WHERE id NOT IN '
                      '(SELECT id FROM events ORDER BY id DESC LIMIT ?)', (MAX_EVENTS,))
@@ -175,6 +247,9 @@ def prune(database: sqlite3.Connection, now: int, retention: dict[int, int]) -> 
         for tier in retention:
             database.execute('DELETE FROM samples WHERE tier=? AND bucket IN '
                              '(SELECT DISTINCT bucket FROM samples WHERE tier=? '
+                             'ORDER BY bucket LIMIT 256)', (tier, tier))
+            database.execute('DELETE FROM weighted_samples WHERE tier=? AND bucket IN '
+                             '(SELECT DISTINCT bucket FROM weighted_samples WHERE tier=? '
                              'ORDER BY bucket LIMIT 256)', (tier, tier))
             free = database.execute('PRAGMA freelist_count').fetchone()[0]
             if (pages - free) * page_size <= MAX_DATABASE_BYTES * 0.7:
@@ -203,8 +278,22 @@ def record(database: sqlite3.Connection, rows: list[dict], observed: int, token:
             "SELECT value FROM metadata WHERE key='last_boot'").fetchone()
         previous_time = database.execute(
             "SELECT value FROM metadata WHERE key='last_observed'").fetchone()
-        if ((boot is not None and previous_boot and previous_boot[0] != boot) or
-                (previous_time and observed < int(previous_time[0]))):
+        discontinuity = ((boot is not None and previous_boot and previous_boot[0] != boot) or
+                         (previous_time and observed < int(previous_time[0])))
+        weighted_token = database.execute(
+            "SELECT value FROM metadata WHERE key='weighted_last_token'").fetchone()
+        horizon = database.execute(
+            "SELECT value FROM metadata WHERE key='weighted_horizon'").fetchone()
+        high_water = int(horizon[0]) if horizon else 0
+        if (not discontinuity and previous_time and last and weighted_token and
+                weighted_token[0] == last[0] and int(previous_time[0]) >= high_water and
+                compatible_clock(last[0], token, observed - int(previous_time[0]), boot)):
+            record_weighted(database, values, int(previous_time[0]), observed, retention, interval)
+        database.execute("INSERT OR REPLACE INTO metadata VALUES ('weighted_last_token',?)",
+                         (token,))
+        database.execute("INSERT OR REPLACE INTO metadata VALUES ('weighted_horizon',?)",
+                         (str(max(high_water, observed)),))
+        if discontinuity:
             database.execute('DELETE FROM latest')
             database.execute('DELETE FROM alert_state')
         database.execute('DELETE FROM latest WHERE observed<?',
@@ -325,10 +414,13 @@ def comparison_keys(values: object) -> list[tuple[str, str, str, str]]:
 def query(directory: Path, kind: str, since: int, tier: int, limit: int,
           search: str = '', series: tuple[str, str, str, str] | None = None,
           incidents: dict | None = None,
-          comparison: list | None = None) -> tuple[list[dict], str]:
+          comparison: list | None = None,
+          time_weighted: bool = False) -> tuple[list[dict], str]:
     """Return bounded newest-first history, event or latest rows without opening a writer."""
     if tier not in TIERS or not 1 <= limit <= MAX_QUERY_ROWS or len(search) > 1024:
         raise ValueError('Invalid history query')
+    if time_weighted and (kind != 'system-history' or tier not in WEIGHTED_TIERS):
+        raise ValueError('Time-weighted history requires a 60, 900 or 3600 second tier')
     if series is not None and (kind not in ('system-history', 'system-availability') or
             len(series) != 4 or any(not isinstance(item, str) or len(item) > 1024
                                     for item in series)):
@@ -345,14 +437,27 @@ def query(directory: Path, kind: str, since: int, tier: int, limit: int,
         if incidents is not None or keys:
             database.execute('BEGIN')
         warning = database.execute("SELECT value FROM metadata WHERE key='warning'").fetchone()
+        if time_weighted and not database.execute(
+                "SELECT name FROM sqlite_master WHERE name='weighted_samples'").fetchone():
+            return [], 'No time-weighted observations retained yet; older history is unchanged.'
+        if time_weighted:
+            # Filter previously retained derived rows before applying query limits.
+            # Ordinary history and existing valid weighted data remain unchanged.
+            database.create_function('weighted_eligible', 3, weighted_eligible,
+                                     deterministic=True)
+        table = 'weighted_samples' if time_weighted else 'samples'
+        average = ('integral/seconds AS value,seconds AS covered_seconds' if time_weighted
+                   else 'total/count AS value')
         term = '%' + search.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
         where = "(resource LIKE ? ESCAPE '\\' OR metric LIKE ? ESCAPE '\\')"
         if kind in ('system-history', 'system-availability'):
             extra = " AND resource='monitor'" if kind == 'system-availability' else ''
+            if time_weighted:
+                extra += ' AND weighted_eligible(resource,metric,unit)'
             if series is not None:
                 extra += ' AND resource=? AND metric=? AND identity=? AND unit=?'
             sql = ('SELECT resource,identity,metric,unit,bucket AS observed,tier,count, '
-                   'total/count AS value,minimum,maximum FROM samples WHERE tier=? AND '
+                   f'{average},minimum,maximum FROM {table} WHERE tier=? AND '
                    'bucket>=? AND ' + where + extra + ' ORDER BY bucket DESC,resource,metric LIMIT ?')
             args = (tier, since - since % tier, term, term, *(series or ()), limit+1)
         elif kind == 'system-events':
@@ -375,8 +480,9 @@ def query(directory: Path, kind: str, since: int, tier: int, limit: int,
             for index, key in enumerate(keys):
                 capacity = limit // len(keys) + int(index < limit % len(keys))
                 exact_sql = ('SELECT resource,identity,metric,unit,bucket AS observed,tier,count, '
-                             'total/count AS value,minimum,maximum FROM samples WHERE tier=? AND '
-                             'bucket>=? AND resource=? AND metric=? AND identity=? AND unit=? '
+                             f'{average},minimum,maximum FROM {table} WHERE tier=? AND '
+                             'bucket>=? AND resource=? AND metric=? AND identity=? AND unit=? ' +
+                             ('AND weighted_eligible(resource,metric,unit) ' if time_weighted else '') +
                              'ORDER BY bucket DESC LIMIT ?')
                 exact = [dict(row) for row in database.execute(
                     exact_sql, (tier, since - since % tier, *key, capacity + 1))]
@@ -393,6 +499,10 @@ def query(directory: Path, kind: str, since: int, tier: int, limit: int,
             incidents['active_incidents'] = incident_summary(database)
     note = ('Observed samples only; averages are sample-weighted, not time-weighted. '
             'Gaps and inaccessible resources are not zero. Parent workloads overlap children.')
+    if time_weighted:
+        note = ('Time-weighted sample-and-hold estimates; covered_seconds is observed interval '
+                'coverage. Only classified gauges and rates are included; gaps, counters, '
+                'isolated interval samples and unknown measurements are excluded.')
     if comparison_notes:
         note += ' ' + '; '.join(comparison_notes) + '.'
     if warning and warning[0]:
@@ -411,10 +521,15 @@ def query(directory: Path, kind: str, since: int, tier: int, limit: int,
     if len(rows) > limit:
         note += ' Result limit reached; refine the query.'
     for row in rows[:limit]:
+        if kind in ('system-history', 'system-availability', 'metrics'):
+            row['measurement_kind'] = measurement_kind(row['resource'], row['metric'],
+                                                       row['unit'])
         if kind in ('system-history', 'system-availability'):
             row['detail'] = time.strftime('%Y-%m-%d %H:%M:%S UTC',
                                          time.gmtime(row['observed'])) + (
                 f" · {row['tier']}s bucket · {row['count']} observations")
+            if time_weighted:
+                row['detail'] += f" · {row['covered_seconds']}s covered"
         elif kind == 'system-events':
             row['detail'] = time.strftime('%Y-%m-%d %H:%M:%S UTC',
                                          time.gmtime(row['observed'])) + (

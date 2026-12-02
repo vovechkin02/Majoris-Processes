@@ -10,7 +10,7 @@ import sys
 import time
 
 from accelerators import accelerator_metrics
-from advanced_accounting import exit_metrics, hardware_counters, proportional_memory
+from advanced_accounting import exit_metrics, hardware_counters, proportional_memory, process_numa
 from exit_history import personal_directory, refresh, retained
 from connections import inventory, namespace_inventory, MAX_SOCKET_ROWS
 from observations import Budget
@@ -47,12 +47,14 @@ def parser() -> argparse.ArgumentParser:
     root.add_argument('--after', help='Continue a paged inventory')
     root.add_argument('--namespace', help='Exact visible network namespace')
     root.add_argument('--pss-uid', type=int)
+    root.add_argument('--numa-pid', type=int)
+    root.add_argument('--numa-start-ticks')
     root.add_argument('--perf-pid', type=int)
     root.add_argument('--perf-start-ticks')
     root.add_argument('--perf-cpu', type=int)
     root.add_argument('--perf-cgroup')
     root.add_argument('--cgroup')
-    root.add_argument('--group-by', choices=('uid', 'workload', 'service', 'application'),
+    root.add_argument('--group-by', choices=('uid', 'workload', 'service', 'application', 'desktop-application'),
                       default='uid')
     root.add_argument('--scan-limit', type=bounded_limit, default=4096)
     root.add_argument('--search', default='')
@@ -66,6 +68,7 @@ def parser() -> argparse.ArgumentParser:
     root.add_argument('--include-incidents', action='store_true')
     for field in ('resource', 'metric', 'identity', 'unit'):
         root.add_argument('--series-' + field)
+    root.add_argument('--time-weighted', action='store_true')
     root.add_argument('--compare-series', action='append', help='Exact JSON array: resource, metric, identity, unit')
     root.add_argument('--user', action='store_true')
     root.add_argument('--runtime', choices=runtime_inventory.RUNTIMES)
@@ -86,6 +89,8 @@ def collect(args: argparse.Namespace, proc: Path = Path('/proc'),
     budget = Budget(45 if args.kind in ('service-control', 'runtime-control',
                                         'manager-reload') else 8)
     page = {}
+    if args.time_weighted and args.kind != 'system-history':
+        raise ValueError('Time-weighted mode requires system-history')
     if args.include_incidents and args.kind != 'system-events':
         raise ValueError('Incident summaries require system-events')
     series_fields = tuple(getattr(args, 'series_' + key) for key in
@@ -117,6 +122,9 @@ def collect(args: argparse.Namespace, proc: Path = Path('/proc'),
     if args.kind != 'hardware-counters' and any(value is not None for value in
             (args.perf_pid, args.perf_start_ticks, args.perf_cpu, args.perf_cgroup)):
         raise ValueError('Hardware targeting requires hardware-counters')
+    if (args.numa_pid is not None or args.numa_start_ticks is not None) and (
+            args.kind != 'numa' or args.numa_pid is None or args.numa_start_ticks is None):
+        raise ValueError('Process NUMA observations require PID and exact start ticks')
     if args.kind == 'connections':
         rows = inventory(proc, budget, args.limit, args.search, args.listening,
                          args.all_namespaces, args.after, page, args.namespace)
@@ -125,11 +133,12 @@ def collect(args: argparse.Namespace, proc: Path = Path('/proc'),
     elif args.kind == 'protocols':
         rows = protocol_metrics(proc, sysfs, budget)
     elif args.kind == 'numa':
-        rows = memory_metrics(proc, sysfs, budget)
+        rows = (process_numa(proc, budget, args.numa_pid, args.numa_start_ticks)
+                if args.numa_pid is not None else memory_metrics(proc, sysfs, budget))
     elif args.kind == 'storage':
         rows = storage_metrics(proc, sysfs, budget)
     elif args.kind == 'accelerators':
-        rows = accelerator_metrics(sysfs, budget, args.vendor)
+        rows = accelerator_metrics(sysfs, budget, args.vendor, proc)
     elif args.kind == 'exit-accounting':
         if args.retain:
             if not args.yes:
@@ -194,7 +203,7 @@ def collect(args: argparse.Namespace, proc: Path = Path('/proc'),
         rows, warning = query(directory_for(args.scope), args.kind,
                               int(time.time()) - args.since_hours*3600,
                               args.resolution, args.limit, '' if series is not None else args.search, series,
-                              page if args.include_incidents else None, comparison)
+                              page if args.include_incidents else None, comparison, args.time_weighted)
         budget.warnings.add(warning)
     if args.kind not in ('connections', 'namespaces', 'containers', 'system-history', 'system-events', 'metrics',
                          'system-availability', 'health-config', 'health-config-save') and args.search and not (

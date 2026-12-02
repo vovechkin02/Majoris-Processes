@@ -24,6 +24,10 @@
 /** Maximum number of observed threads modified by one scheduling request. */
 #define MAX_THREAD_COUNT 32768U
 
+/** Restrict specialist real-time requests to low priorities and finite CPU bursts. */
+#define MAX_RT_PRIORITY 10
+#define MAX_RT_CPU_US 1000000
+
 /** Reads field 22 of proc stat, handling spaces and parentheses in comm. */
 static int read_start_path(const char *path, uint64_t *start)
 {
@@ -172,6 +176,32 @@ static int finish_numeric(int pid, uint64_t start, int fd, int result)
     return result;
 }
 
+/** Confirms all kernel UID fields match the non-elevated caller. */
+static int thread_owned(int tid)
+{
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%d/status", tid);
+    FILE *file = fopen(path, "re");
+    if (file == NULL) {
+        return errno;
+    }
+    char line[4096];
+    int result = EPERM;
+    while (fgets(line, sizeof(line), file) != NULL) {
+        unsigned int real, effective, saved, filesystem;
+        if (sscanf(line, "Uid: %u %u %u %u", &real, &effective, &saved, &filesystem) == 4) {
+            uid_t uid = getuid();
+            if (uid == geteuid() && real == uid && effective == uid &&
+                saved == uid && filesystem == uid) {
+                result = 0;
+            }
+            break;
+        }
+    }
+    fclose(file);
+    return result;
+}
+
 /** Applies one validated scheduling operation to a numeric thread ID. */
 static int apply_thread(int tid, int operation, int value, const cpu_set_t *mask,
                         size_t bytes)
@@ -188,6 +218,45 @@ static int apply_thread(int tid, int operation, int value, const cpu_set_t *mask
 #else
         return ENOSYS;
 #endif
+    }
+    if (operation == 5) {
+        char path[64];
+        snprintf(path, sizeof(path), "/proc/%d", tid);
+        struct stat information;
+        if (stat(path, &information) < 0) {
+            return errno;
+        }
+        if (tid <= 1 || tid == getpid() || information.st_uid != getuid() ||
+            getuid() != geteuid()) {
+            return EPERM;
+        }
+        int ownership = thread_owned(tid);
+        if (ownership != 0) {
+            return ownership;
+        }
+        int current = sched_getscheduler(tid);
+        if (current < 0) {
+            return errno;
+        }
+        current &= ~SCHED_RESET_ON_FORK;
+        if (current != SCHED_OTHER && current != SCHED_BATCH && current != SCHED_IDLE &&
+            current != SCHED_FIFO && current != SCHED_RR) {
+            return EOPNOTSUPP;
+        }
+        int policy = value / 100;
+        int priority = value % 100;
+        if (policy != SCHED_OTHER) {
+            struct rlimit limit;
+            if (prlimit(tid, RLIMIT_RTTIME, NULL, &limit) < 0) {
+                return errno;
+            }
+            if (limit.rlim_max == RLIM_INFINITY || limit.rlim_max > MAX_RT_CPU_US) {
+                return EPERM;
+            }
+            policy |= SCHED_RESET_ON_FORK;
+        }
+        struct sched_param parameter = { .sched_priority = priority };
+        return sched_setscheduler(tid, policy, &parameter) < 0 ? errno : 0;
     }
     if (operation == 4) {
         int current = sched_getscheduler(tid);
@@ -288,6 +357,20 @@ int processes_set_scheduler(int pid, uint64_t start, int policy)
         return EINVAL;
     }
     return apply_group(pid, start, 4, policy, NULL, 0);
+}
+
+/** Applies a bounded opt-in real-time policy without elevating privileges. */
+int processes_set_realtime(int pid, uint64_t start, int policy, int priority)
+{
+    if ((policy == SCHED_OTHER && priority != 0) ||
+        (policy != SCHED_OTHER && (policy != SCHED_FIFO && policy != SCHED_RR)) ||
+        (policy != SCHED_OTHER && (priority < 1 || priority > MAX_RT_PRIORITY))) {
+        return EINVAL;
+    }
+    if (pid <= 1 || pid == getpid() || (policy != SCHED_OTHER && getuid() == 0)) {
+        return EPERM;
+    }
+    return apply_group(pid, start, 5, policy * 100 + priority, NULL, 0);
 }
 
 /** Reads the leader I/O priority without exposing a stale numeric PID observation. */

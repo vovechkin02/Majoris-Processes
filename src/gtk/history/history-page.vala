@@ -48,6 +48,9 @@ namespace Processes {
         /** Opens the retained battery and qualified startup report. */
         [GtkChild]
         private unowned Gtk.Button device_history_button;
+        /** Opens independent application-unit accounting for the selected period. */
+        [GtkChild]
+        private unowned Gtk.Button unit_history_button;
         /** Communicates collection state, errors and data limitations. */
         [GtkChild]
         private unowned Gtk.Label status;
@@ -90,9 +93,10 @@ namespace Processes {
                 RETENTION[retention.selected], "Apply retention?",
                 "Records outside the chosen retention period will be deleted."));
             reset_button.clicked.connect (() => confirm ("reset", 0, "Reset retained history?",
-                "All retained application, battery and startup observations will be deleted. Active collection will continue."));
+                "All retained application, application-unit, battery and startup observations will be deleted. Active collection will continue."));
             export_button.clicked.connect (export_report);
             device_history_button.clicked.connect (show_device_history);
+            unit_history_button.clicked.connect (show_unit_history);
             update_controls ();
         }
 
@@ -195,6 +199,7 @@ namespace Processes {
             reset_button.sensitive = ready && report != null;
             export_button.sensitive = ready && report != null && !report.truncated;
             device_history_button.sensitive = ready;
+            unit_history_button.sensitive = ready;
             period.sensitive = !busy;
         }
 
@@ -234,6 +239,48 @@ namespace Processes {
                         content.append (new BatteryHistoryChart (series));
                         content.append (scroll);
                         dialog.extra_child = content;
+                        dialog.add_response ("close", "Close");
+                        dialog.close_response = "close";
+                        dialog.destroy_with_parent = true;
+                        dialog.present ();
+                    }
+                    return Source.REMOVE;
+                });
+                return null;
+            });
+        }
+
+        /** Reads the independent unit report off the GTK thread without changing collection. */
+        private void show_unit_history () {
+            if (busy || reading != null) {
+                return;
+            }
+            busy = true;
+            int days = PERIODS[period.selected];
+            update_controls ();
+            new Thread<void*> ("unit-history", () => {
+                string output;
+                try {
+                    output = HistoryClient.run ("unit-report-text", days, null);
+                } catch (Error error) {
+                    output = "History unavailable: " + error.message;
+                }
+                Idle.add (() => {
+                    busy = false;
+                    update_controls ();
+                    if (get_mapped ()) {
+                        var dialog = new Adw.MessageDialog (get_root () as Gtk.Window,
+                            "Application unit history", null);
+                        var scroll = new Gtk.ScrolledWindow ();
+                        scroll.min_content_width = 600;
+                        scroll.min_content_height = 340;
+                        var view = new Gtk.TextView ();
+                        view.editable = false;
+                        view.cursor_visible = false;
+                        view.wrap_mode = Gtk.WrapMode.WORD_CHAR;
+                        view.buffer.text = output;
+                        scroll.child = view;
+                        dialog.extra_child = scroll;
                         dialog.add_response ("close", "Close");
                         dialog.close_response = "close";
                         dialog.destroy_with_parent = true;

@@ -1,0 +1,3 @@
+dpkg-source: warning: extracting unsigned source package (majoris-processes_0.33.0.dsc)
+dpkg-source: info: extracting majoris-processes in /tmp/mp33-roundtrip
+dpkg-source: info: unpacking majoris-processes_0.33.0.tar.xz

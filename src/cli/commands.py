@@ -2,6 +2,8 @@
 """Headless Processes command interface and optional local system snapshot publisher."""
 
 import argparse
+from bisect import bisect_right
+from collections.abc import Iterator
 from contextlib import nullcontext
 import csv
 import json
@@ -53,12 +55,19 @@ def decode(data: bytes, kind: str | None = None) -> dict:
 
 
 def collect(arguments: list[str], kind: str, backend: Path = BACKEND,
-            timeout: int | None = None, cancel=None) -> dict:
+            timeout: int | None = None, cancel=None, input_data: bytes | None = None) -> dict:
     """Execute the fixed native backend with a deadline and bounded captured output."""
-    with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
+    if input_data is not None and len(input_data) > 65536:
+        raise ValueError('Backend input exceeds its budget')
+    with (tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors,
+          tempfile.TemporaryFile() as payload):
+        if input_data is not None:
+            payload.write(input_data)
+            payload.seek(0)
         # Disk-backed output avoids unbounded pipe buffering on large inventories.
         with subprocess.Popen([str(backend), *arguments], stdout=output,
-                              stderr=errors, stdin=subprocess.DEVNULL,
+                              stderr=errors,
+                              stdin=payload if input_data is not None else subprocess.DEVNULL,
                               start_new_session=True) as child:
             deadline = time.monotonic() + (TIMEOUT_SECONDS if timeout is None else timeout)
             try:
@@ -165,27 +174,74 @@ def format_value(field: str, value: object, decimal: bool = False, bits: bool = 
     return f'{value:.1f} {units[index]}' + ('/s' if rate else '')
 
 
+def collect_admin(arguments: list[str], kind: str, cancel=None) -> dict:
+    """Route headless administrative requests to the existing fixed helpers."""
+    if kind == 'resource-limit':
+        _, pid, ticks, limit, value, confirmation = arguments
+        if (confirmation != '--yes' or not valid_ticks(ticks) or
+                not pid.isascii() or not pid.isdecimal() or len(pid) > 10 or
+                not 0 < int(pid) <= 2**31 - 1 or not value.isascii() or
+                not value.isdecimal() or len(value) > 19 or int(value) > 2**63 - 1):
+            raise ValueError('Exact PID, start ticks, finite soft limit and confirmation required')
+        helper = BACKEND.parent / 'majoris-processes-diagnostics/diagnostics_main.py'
+        result = collect([str(helper), 'limit', pid, ticks, '--json', '--',
+                          limit + '=' + value], 'diagnostic', Path(sys.executable), cancel=cancel)
+        result['kind'] = kind
+        return result
+    if kind == 'health-config-save':
+        if len(arguments) != 3 or arguments[2] != '--yes':
+            raise ValueError('Explicit health configuration file and confirmation required')
+        payload = read_health_configuration(Path(arguments[1]))
+        return collect([kind, '--yes'], kind, SYSTEM_BACKEND, cancel=cancel, input_data=payload)
+    if kind in ('app-history', 'app-history-control'):
+        helper = BACKEND.parent / 'majoris-processes-history/history_main.py'
+        return collect([str(helper), *arguments[1:]], kind, Path(sys.executable), cancel=cancel)
+    return collect(arguments, kind, BACKEND, cancel=cancel)
+
+
+def read_health_configuration(path: Path) -> bytes:
+    """Read a bounded local regular file, or explicit standard input, for validation."""
+    if path == Path('-'):
+        data = sys.stdin.buffer.read(65537)
+    else:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, 'rb') as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise ValueError('Health configuration must be a regular file')
+            data = stream.read(65537)
+    if len(data) > 65536:
+        raise ValueError('Health configuration exceeds 64 KiB')
+    return data
+
+
 def terminal(args: argparse.Namespace) -> None:
     """Start an interactive session only on a real terminal, using fixed local providers."""
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         raise ValueError('Terminal monitor requires an interactive terminal')
+    if args.history_time_weighted and args.history_resolution == 5:
+        raise ValueError('Time-weighted history requires a 60, 900 or 3600 second tier')
     import curses
     sys.path.insert(0, str(BACKEND.parent / 'majoris-processes-cli'))
     from terminal_monitor import TerminalMonitor
 
     def observe(arguments: list[str], kind: str, cancel) -> dict:
         """Route the terminal views to the same fixed backends as one-shot commands."""
+        if kind in ('resource-limit', 'app-history', 'app-history-control',
+                    'startup', 'startup-control', 'session-control', 'health-config-save'):
+            return collect_admin(arguments, kind, cancel)
         backend = (WORKLOAD_BACKEND if kind in ('workloads', 'workload-control') else SYSTEM_BACKEND
                    if kind in (*SYSTEM_KINDS, 'service-control', 'runtime-control') else BACKEND)
         if args.user and kind in ('service-details', 'workloads', 'workload-control'):
             arguments = [*arguments, '--user']
         if args.user and kind == 'services':
             arguments = ['services', 'user']
-        if kind == 'containers' and args.vendor:
+        if kind in ('containers', 'accelerators') and args.vendor:
             arguments = [*arguments, '--vendor']
         if kind in ('system-history', 'system-events', 'system-availability', 'metrics'):
             arguments = [*arguments, '--scope', args.history_scope, '--since-hours',
                          str(args.history_hours), '--resolution', str(args.history_resolution)]
+            if kind == 'system-history' and args.history_time_weighted:
+                arguments.append('--time-weighted')
         if args.shared and kind in ('processes', 'performance'):
             return shared_observation(arguments, kind, args.shared_max_age, cancel)
         return collect(arguments, kind, backend, cancel=cancel)
@@ -218,6 +274,9 @@ def render(result: dict, output_format: str, stream=None,
         print(safe_text(result['warning']), file=sys.stderr)
     if result.get('next_after') is not None:
         print('Continue after: ' + safe_text(result['next_after']), file=sys.stderr)
+    if result.get('next_after_pid') is not None:
+        print(f"Continue after PID {result['next_after_pid']} (snapshot {result['snapshot_stamp']})",
+              file=sys.stderr)
     if result.get('accounting_cursor'):
         print('Continue service accounting after: ' + safe_text(result['accounting_cursor']),
               file=sys.stderr)
@@ -257,9 +316,16 @@ def render(result: dict, output_format: str, stream=None,
                             'TasksCurrent', 'MemoryCurrent', 'UnitFileState'),
         'timers': ('resource', 'value', 'NextElapseUSecRealtime', 'LastTriggerUSec', 'Triggers'),
         'jobs': ('job_id', 'resource', 'metric', 'value'),
+        'startup': ('target', 'name', 'source', 'status', 'impact'),
+        'app-history': ('application_id', 'name', 'cpu_seconds', 'average_rss_bytes',
+                        'read_bytes', 'write_bytes', 'last_seen'),
         'users': ('uid', 'name', 'session', 'state', 'processes', 'cpu_percent',
                   'resident_bytes'),
     }
+    if result.get('accounting_basis') == 'systemd-unit':
+        display['app-history'] = ('unit', 'observed_application_id', 'observed_interval_seconds',
+                                  'cpu_seconds', 'read_bytes', 'write_bytes',
+                                  'unit_ip_received_bytes', 'unit_ip_sent_bytes')
     selected = [key for key in display.get(result['kind'], fields) if key in fields]
     fields = selected or fields
     widths = {key: min(36, max(len(key), max(len(safe_text(row.get(key)))
@@ -430,7 +496,7 @@ def monitor(path: Path, interval: int, once: bool = False,
                 publish(path, {**snapshot, 'shared_context': context})
                 if share_processes:
                     try:
-                        process_snapshot = collect(['list'], 'processes')
+                        process_snapshot = collect(['list-shared'], 'processes')
                         publish(personal_cache('processes'),
                                 {**process_snapshot, 'shared_context': context})
                     except (OSError, ValueError) as error:
@@ -472,6 +538,74 @@ def interval(value: str) -> int:
     return number
 
 
+def snapshot_stamp(value: str) -> int:
+    """Accept the full signed 64-bit monotonic microsecond timestamp range."""
+    if (not value.isascii() or not value.isdecimal() or len(value) > 19 or
+            not 0 < int(value) <= 2**63 - 1):
+        raise argparse.ArgumentTypeError('Expected a positive 64-bit snapshot timestamp')
+    return int(value)
+
+
+def shared_process_pages(result: dict, limit: int = 256,
+                         row_budget: int = 20000) -> Iterator[str]:
+    """Yield bounded ordered pages from one immutable private cache read.
+
+    The terminal page explicitly reports the desktop row cap. All pages retain
+    the original generation and coverage; no live observations are mixed in.
+    """
+    if not 1 <= limit <= 512 or not 1 <= row_budget <= 20000:
+        raise ValueError('Invalid shared process page budget')
+    if result.get('source') != 'personal-monitor' or result.get('kind') != 'processes':
+        raise ValueError('Expected a private shared process observation')
+    rows = result['rows']
+    if (any(type(row.get('pid')) is not int or not 0 < row['pid'] <= 2**31 - 1
+            for row in rows) or len({row['pid'] for row in rows}) != len(rows)):
+        raise ValueError('Invalid or duplicate process identity in shared inventory')
+    candidates = result.get('candidates')
+    if type(candidates) is not int or not len(rows) <= candidates <= 2**32 - 1:
+        raise ValueError('Invalid shared inventory coverage')
+    total = len(rows)
+    ordered = sorted(rows, key=lambda row: row['pid'])[:row_budget]
+    metadata = {key: value for key, value in result.items() if key != 'rows'}
+    offset = 0
+    previous = 0
+    emitted = 0
+    while True:
+        end = min(offset + limit, len(ordered))
+        while True:
+            page = {**metadata, 'rows': ordered[offset:end],
+                    'snapshot_stamp': result['monotonic_us'], 'page_after_pid': previous,
+                    'snapshot_rows': total, 'desktop_rows': len(ordered),
+                    'coverage_incomplete': total < candidates or total > len(ordered),
+                    'next_after_pid': ordered[end - 1]['pid'] if end < len(ordered) else None}
+            encoded = json.dumps(page, ensure_ascii=True, allow_nan=False)
+            if len(encoded) <= 4 * 1024 * 1024:
+                break
+            if end - offset <= 1:
+                raise ValueError('Shared process row exceeds page budget')
+            end = offset + (end - offset) // 2
+        emitted += len(encoded) + 1
+        if emitted > MAX_BYTES:
+            raise ValueError('Shared process pages exceed total output budget')
+        yield encoded
+        if end == len(ordered):
+            break
+        previous = ordered[end - 1]['pid']
+        offset = end
+
+
+def process_page(result: dict, after: int, limit: int, stamp: int | None,
+                 *, ordered: bool = False) -> dict:
+    """Select PID-ordered rows without silently continuing on a different snapshot."""
+    if stamp is not None and result['monotonic_us'] != stamp:
+        raise ValueError('Process snapshot changed; restart pagination')
+    rows = result['rows'] if ordered else sorted(result['rows'], key=lambda row: row['pid'])
+    offset = bisect_right(rows, after, key=lambda row: row['pid'])
+    selected = rows[offset:offset + limit]
+    return {**result, 'rows': selected, 'next_after_pid': selected[-1]['pid']
+            if len(rows) > offset + limit else None, 'snapshot_stamp': result['monotonic_us']}
+
+
 def parser() -> argparse.ArgumentParser:
     """Define the stable headless command surface without desktop activation."""
     root = argparse.ArgumentParser(prog='processes', description=__doc__)
@@ -497,13 +631,20 @@ def parser() -> argparse.ArgumentParser:
                 'socket_bytes_per_second', 'gpu_percent', 'estimated_cpu_package_watts',
                 'threads', 'parent_pid', 'start_time_ticks', 'cgroup'))
             command.add_argument('--descending', action='store_true')
+        if name == 'list':
+            command.add_argument('--after-pid', type=int)
+            command.add_argument('--limit', type=positive)
+            command.add_argument('--snapshot-stamp', type=snapshot_stamp)
+            command.add_argument('--shared-pages', action='store_true',
+                                 help=argparse.SUPPRESS)
         if name == 'top':
             command.add_argument('--interval', type=interval, default=5)
             command.add_argument('--count', type=positive, default=1)
             command.add_argument('--limit', type=positive, default=20)
-        if name == 'performance':
+        if name in ('list', 'performance'):
             command.add_argument('--shared-only', action='store_true',
                                  help='Read a validated personal snapshot without live fallback')
+        if name == 'performance':
             command.add_argument('resource', nargs='?', default='all')
         if name == 'services':
             command.add_argument('--user', action='store_true')
@@ -533,6 +674,38 @@ def parser() -> argparse.ArgumentParser:
             command.add_argument('--yes', action='store_true', required=True)
         if name == 'cached':
             command.add_argument('--max-age', type=positive, default=90)
+    session = sub.add_parser('session-control', help='Manage an observed login lifetime')
+    session.add_argument('target', help='session:ID or uid:UID from users JSON')
+    session.add_argument('identity')
+    session.add_argument('action', choices=('lock', 'activate', 'terminate', 'terminate-user'))
+    session.add_argument('--yes', action='store_true', required=True)
+    limits = sub.add_parser('resource-limit', help='Change an observed process soft limit only')
+    limits.add_argument('pid', type=positive)
+    limits.add_argument('start_time_ticks')
+    limits.add_argument('limit')
+    limits.add_argument('value', type=soft_limit_value)
+    limits.add_argument('--yes', action='store_true', required=True)
+    startup = sub.add_parser('startup', help='List effective current-user startup entries')
+    startup_control = sub.add_parser('startup-control', help='Change current-user startup settings')
+    startup_control.add_argument('action', choices=('enable', 'disable', 'add', 'edit', 'remove'))
+    startup_control.add_argument('--target', default='')
+    startup_control.add_argument('--identity', default='')
+    startup_control.add_argument('--name', default='')
+    startup_control.add_argument('--command-line', default='')
+    startup_control.add_argument('--yes', action='store_true', required=True)
+    app_history = sub.add_parser('app-history', help='Report retained personal application usage')
+    app_history.add_argument('--unit-accounting', action='store_true',
+                             help='Report separate systemd application-unit counters')
+    app_history.add_argument('--days', type=int, choices=(0, 1, 7, 30, 90), default=7)
+    app_control = sub.add_parser('app-history-control', help='Manage personal usage collection')
+    app_control.add_argument('action', choices=('enable', 'disable', 'reset', 'retention'))
+    app_control.add_argument('--days', type=int, choices=(7, 30, 90, 365))
+    app_control.add_argument('--yes', action='store_true', required=True)
+    health_save = sub.add_parser('health-config-save', help='Validate and save personal health rules')
+    health_save.add_argument('file', type=Path, help='JSON file or - for stdin')
+    health_save.add_argument('--yes', action='store_true', required=True)
+    for command in (session, limits, startup, startup_control, app_history, app_control, health_save):
+        command.add_argument('--format', choices=('table', 'json', 'csv'), default='table')
     find_files = sub.add_parser('find-files', help='Search visible process descriptors in pages')
     find_files.add_argument('query')
     find_files.add_argument('--after-pid', type=uid, default=0)
@@ -551,10 +724,11 @@ def parser() -> argparse.ArgumentParser:
     tui.add_argument('--interval', type=interval, default=5)
     tui.add_argument('--shared', action='store_true')
     tui.add_argument('--user', action='store_true', help='Select current-user systemd manager')
-    tui.add_argument('--vendor', action='store_true', help='Query verified local runtime adapters')
+    tui.add_argument('--vendor', action='store_true', help='Query verified local runtime adapters and optional NVIDIA telemetry')
     tui.add_argument('--shared-max-age', type=positive, default=45)
     tui.add_argument('--history-scope', choices=('personal', 'system'), default='personal')
     tui.add_argument('--history-hours', type=positive, default=24)
+    tui.add_argument('--history-time-weighted', action='store_true')
     tui.add_argument('--history-resolution', type=int, choices=(5, 60, 900, 3600),
                      default=60)
     workloads = sub.add_parser('workloads', help='Inspect the visible cgroup v2 hierarchy')
@@ -595,6 +769,9 @@ def parser() -> argparse.ArgumentParser:
         if name == 'containers':
             command.add_argument('--runtime', choices=('docker', 'docker-rootless', 'podman',
                 'libvirt-system', 'libvirt-session', 'nspawn', 'containerd'))
+        if name == 'numa':
+            command.add_argument('--numa-pid', type=positive)
+            command.add_argument('--numa-start-ticks')
         if name == 'hardware-counters':
             command.add_argument('--perf-pid', type=positive)
             command.add_argument('--perf-start-ticks')
@@ -603,7 +780,7 @@ def parser() -> argparse.ArgumentParser:
         if name == 'proportional-memory':
             command.add_argument('--pss-uid', type=uid)
             command.add_argument('--cgroup')
-            command.add_argument('--group-by', choices=('uid', 'workload', 'service', 'application'),
+            command.add_argument('--group-by', choices=('uid', 'workload', 'service', 'application', 'desktop-application'),
                                  default='uid')
             command.add_argument('--scan-limit', type=positive, default=4096)
         if name in ('accelerators', 'containers'):
@@ -615,6 +792,8 @@ def parser() -> argparse.ArgumentParser:
         if name == 'system-events':
             command.add_argument('--include-incidents', action='store_true',
                                  help='Include active incident summary in JSON output')
+        if name == 'system-history':
+            command.add_argument('--time-weighted', action='store_true')
         if name in ('system-history', 'system-availability'):
             command.add_argument('--compare-series', action='append')
             for field in ('resource', 'metric', 'identity', 'unit'):
@@ -655,6 +834,14 @@ def parser() -> argparse.ArgumentParser:
     return root
 
 
+def soft_limit_value(value: str) -> int:
+    """Accept only finite nonnegative resource limits within the existing helper range."""
+    if (not value.isascii() or not value.isdecimal() or len(value) > 19 or
+            int(value) > 2**63 - 1):
+        raise argparse.ArgumentTypeError('Expected a nonnegative finite limit')
+    return int(value)
+
+
 def valid_ticks(value: str) -> bool:
     """Accept only canonical, positive unsigned process lifetime tokens."""
     return (value.isascii() and value.isdecimal() and len(value) <= 20 and
@@ -664,6 +851,42 @@ def valid_ticks(value: str) -> bool:
 def execute(args: argparse.Namespace) -> None:
     """Route commands and apply presentation filters after native snapshot collection."""
     name = args.command
+    if name == 'session-control':
+        render(collect_admin([name, args.target, args.identity, args.action, '--yes'], name), args.format)
+        return
+    if name == 'resource-limit':
+        render(collect_admin([name, str(args.pid), args.start_time_ticks, args.limit,
+                              str(args.value), '--yes'], name), args.format)
+        return
+    if name == 'startup':
+        render(collect_admin([name], name), args.format)
+        return
+    if name == 'startup-control':
+        creating = args.action == 'add'
+        editing = args.action in ('add', 'edit')
+        if (creating and (args.target or args.identity) or
+                not creating and (not args.target or not args.identity) or
+                editing and (not args.name or not args.command_line) or
+                not editing and (args.name or args.command_line)):
+            raise ValueError('Supply exact target and identity except for add; name and command only for add/edit')
+        render(collect_admin([name, args.target, args.identity, args.action,
+                              args.name, args.command_line, '--yes'], name), args.format)
+        return
+    if name == 'app-history':
+        report_kind = 'unit-report-json' if args.unit_accounting else 'report-json'
+        render(collect_admin([name, report_kind, str(args.days)], name), args.format)
+        return
+    if name == 'app-history-control':
+        if (args.action == 'retention') != (args.days is not None):
+            raise ValueError('Supply --days only for retention changes')
+        arguments = [name, 'control-json', args.action, '--yes']
+        if args.days is not None:
+            arguments += ['--days', str(args.days)]
+        render(collect_admin(arguments, name), args.format)
+        return
+    if name == 'health-config-save':
+        render(collect_admin([name, str(args.file), '--yes'], name), args.format)
+        return
     if name == 'diagnostic':
         operation = args.operation
         process_required = operation in ('sample', 'wait', 'stacks', 'core')
@@ -715,7 +938,7 @@ def execute(args: argparse.Namespace) -> None:
         if getattr(args, 'after', None) is not None:
             arguments.append('--after=' + args.after)
         for flag in ('listening', 'all_namespaces', 'vendor', 'journal', 'user',
-                     'retain', 'retained', 'yes', 'include_incidents'):
+                     'retain', 'retained', 'yes', 'include_incidents', 'time_weighted'):
             if getattr(args, flag, False):
                 arguments.append('--' + flag.replace('_', '-'))
         if name in ('system-history', 'system-events', 'metrics', 'system-availability'):
@@ -728,7 +951,8 @@ def execute(args: argparse.Namespace) -> None:
         for series in getattr(args, 'compare_series', None) or []:
             arguments.append('--compare-series=' + series)
         for field in ('namespace', 'runtime', 'pss_uid', 'cgroup', 'group_by', 'scan_limit',
-                      'perf_pid', 'perf_start_ticks', 'perf_cpu', 'perf_cgroup'):
+                      'perf_pid', 'perf_start_ticks', 'perf_cpu', 'perf_cgroup',
+                      'numa_pid', 'numa_start_ticks'):
             value = getattr(args, field, None)
             if value is not None:
                 arguments.append('--' + field.replace('_', '-') + '=' + str(value))
@@ -765,6 +989,16 @@ def execute(args: argparse.Namespace) -> None:
     if name == 'cached':
         render(read_cached(CACHE, args.max_age), args.format)
         return
+    if name == 'list' and args.shared_pages:
+        if (not args.shared_only or args.format != 'json' or args.shared or args.search or
+                args.uid is not None or args.state is not None or args.kernel is not None or
+                args.sort not in (None, 'pid') or args.descending or args.after_pid is not None or
+                args.snapshot_stamp is not None or args.limit is not None or args.units or args.network_bits):
+            raise ValueError('Shared pages require an unfiltered cache-only JSON request')
+        result = shared_observation(['list'], 'processes', args.shared_max_age, cache_only=True)
+        for page in shared_process_pages(result):
+            print(page, flush=True)
+        return
     arguments = [name]
     kind = name
     if name in ('list', 'top'):
@@ -792,8 +1026,6 @@ def execute(args: argparse.Namespace) -> None:
         started = time.monotonic()
         if getattr(args, 'shared_only', False):
             result = shared_observation(arguments, kind, args.shared_max_age, cache_only=True)
-            if len(json.dumps(result, ensure_ascii=True)) > 4 * 1024 * 1024:
-                raise ValueError('Shared performance snapshot exceeds desktop input budget')
         elif getattr(args, 'shared', False):
             result = shared_observation(arguments, kind, args.shared_max_age)
         else:
@@ -806,6 +1038,18 @@ def execute(args: argparse.Namespace) -> None:
             if name == 'top':
                 rows = rows[:args.limit]
             result['rows'] = rows
+        if name == 'list' and any(value is not None for value in
+                                  (args.after_pid, args.limit, args.snapshot_stamp)):
+            if (args.sort not in (None, 'pid') or args.descending or
+                    not 0 <= (args.after_pid or 0) <= 2**31 - 1 or
+                    (args.limit is not None and args.limit > 20000) or
+                    (args.snapshot_stamp is not None and not args.shared_only)):
+                raise ValueError('Pagination requires ascending PID order and a bounded page; '
+                                 'snapshot stamps require --shared-only')
+            result = process_page(result, args.after_pid or 0, args.limit or 4096,
+                                  args.snapshot_stamp, ordered=True)
+        if getattr(args, 'shared_only', False) and len(json.dumps(result, ensure_ascii=True)) > 4 * 1024 * 1024:
+            raise ValueError('Shared snapshot exceeds output budget; request a smaller process page')
         if name == 'performance' and args.resource != 'all':
             result['rows'] = [row for row in result['rows']
                               if row['resource'] == args.resource or

@@ -51,7 +51,8 @@ namespace Processes {
         public static string run (string command, int days, Cancellable? request) throws Error {
             string[] argv = { "/usr/bin/python3", "-B", HISTORY_HELPER, command };
             if (command == "report" || command == "export" || command == "retention" ||
-                command == "devices" || command == "startup-report" || command == "battery-series") {
+                command == "devices" || command == "startup-report" || command == "battery-series" ||
+                command == "unit-report-text") {
                 argv += days.to_string ();
             }
             var child = new Subprocess.newv (argv, SubprocessFlags.STDOUT_PIPE |

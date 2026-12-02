@@ -598,14 +598,16 @@ def control(runtime: str, target: str, expected: str, action: str, budget: Budge
     if identity(runtime, values) != expected:
         raise ValueError('Runtime target changed; refresh before acting')
     if runtime == 'containerd':
-        expected_state = {'pause': 'RUNNING', 'resume': 'PAUSED'}.get(action)
+        expected_state = {'stop': 'RUNNING', 'pause': 'RUNNING', 'resume': 'PAUSED'}.get(action)
         if expected_state is None or values['state'].upper() != expected_state:
-            raise ValueError('Containerd only supports pause of running and resume of paused tasks')
+            raise ValueError('Containerd supports graceful stop or pause of running and resume of paused tasks')
         namespace, task = containerd_target(target)
-        invoke(base(runtime) + ['--namespace', namespace, 'tasks', action, task],
+        operation = ['kill', '--signal', 'SIGTERM', task] if action == 'stop' else [action, task]
+        invoke(base(runtime) + ['--namespace', namespace, 'tasks', *operation],
                budget, required=True)
         return {'resource': target, 'metric': action, 'value': 'Runtime command completed',
-                'unit': '', 'detail': 'Refresh to verify final state; validation is not atomic'}
+                'unit': '', 'detail': ('SIGTERM requested; no forced stop or task deletion; ' if action == 'stop' else '') +
+                'Refresh to verify final state; validation is not atomic'}
     if runtime == 'nspawn':
         if action in ('pause', 'resume'):
             return control_machine_scope(values, action, budget)
