@@ -13,6 +13,16 @@ import time
 
 from measurement_catalog import measurement_kind, weighted_eligible
 
+try:
+    from private_storage import validate_directory
+except ModuleNotFoundError as error:
+    if error.name != 'private_storage':
+        raise
+    # In the source checkout the shared module lives with App History.
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'history'))
+    from private_storage import validate_directory
+
 SYSTEM_DIRECTORY = Path('/var/lib/majoris-processes-system')
 DATABASE = 'history.sqlite3'
 TIERS = {5: 86400, 60: 7 * 86400, 900: 90 * 86400, 3600: 365 * 86400}
@@ -41,18 +51,17 @@ def directory_for(scope: str) -> Path:
 
 
 def private_directory(path: Path, write: bool) -> Path:
-    """Validate owned private storage, including systemd's fixed DynamicUser state link."""
-    if write:
-        if path != SYSTEM_DIRECTORY:
-            # App History also uses the parent as its private storage directory.
-            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    """Validate personal parent and leaf, or the fixed DynamicUser state directory."""
     if path == SYSTEM_DIRECTORY:
+        if write:
+            path.mkdir(mode=0o700, parents=True, exist_ok=True)
         path = path.resolve(strict=True)
-    info = path.lstat()
-    if (not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o077 or
-            (info.st_uid != os.geteuid() and (write or os.geteuid() != 0))):
-        raise PermissionError('History directory must be private and owned by the writer')
+        validate_directory(path, write, system_reader=True)
+        return path
+    if path.name in ('system-history', 'exit-history'):
+        # Validate the shared App History directory before creating or reading a child.
+        validate_directory(path.parent, write)
+    validate_directory(path, write)
     return path
 
 

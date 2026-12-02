@@ -10,6 +10,7 @@ from typing import Iterator
 
 from device_history import BATTERY_BUCKET_SECONDS, BatteryObservation, StartupObservation
 from sampling import Usage
+from private_storage import validate_directory
 
 DAY_SECONDS = 86400
 RETENTION_DEFAULT = 30
@@ -112,10 +113,7 @@ def state_directory() -> Path:
 
 def private_directory(directory: Path) -> None:
     """Reject unsafe ownership, permissions and symlinked database components."""
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    info = directory.lstat()
-    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
-        raise PermissionError(f"History directory must be private: {directory}")
+    validate_directory(directory, True)
     for filename in ("history.sqlite3", "history.sqlite3-wal", "history.sqlite3-shm",
                      "history.sqlite3-journal", "collector.lock"):
         path = directory / filename

@@ -120,6 +120,7 @@ install_data(
   'system/accelerators.py',
   'system/advanced_accounting.py',
   'history/application_identity.py',
+  'history/private_storage.py',
   'system/exit_history.py',
   'system/connections.py',
   'system/health.py',
@@ -162,6 +163,7 @@ signal_helper = executable(
 
 install_data(
   'history/application_identity.py',
+  'history/private_storage.py',
   'history/device_history.py',
   'history/direct_startup.py',
   'history/history_main.py',

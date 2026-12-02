@@ -325,18 +325,32 @@ def parse_perf(text: str, cgroup: str | None = None) -> list[dict]:
     ambiguous = set()
     for line in text.splitlines():
         fields = line.split(';')
-        if len(fields) < 5 or fields[2] not in PERF_EVENTS:
+        if len(fields) < 3 or fields[2] not in PERF_EVENTS:
             continue
         if fields[2] in seen:
             ambiguous.add(fields[2])
             continue
         seen.add(fields[2])
-        coverage_index = 4
-        if cgroup is not None and fields[3] in (cgroup, cgroup.lstrip('/')):
-            coverage_index = 5
+        # Global aggregation with fixed event names has no leading CPU or PID field.
+        # Cgroup output adds the group immediately after the event name. Never
+        # interpret the unscoped layout as a cgroup measurement.
+        runtime_index = 3
+        if len(fields) < 5:
+            continue
+        if cgroup is not None:
+            if len(fields) < 6 or fields[3] not in (cgroup, cgroup.lstrip('/')):
+                continue
+            # A bare numeric group label is indistinguishable from unscoped runtime.
+            if fields[3].isascii() and fields[3].isdecimal():
+                continue
+            runtime_index = 4
+        if fields[1] or not re.fullmatch(r'[0-9]+', fields[runtime_index]):
+            continue
+        if len(fields[runtime_index]) > 20 or int(fields[runtime_index]) == 0:
+            continue
         try:
             value = float(fields[0])
-            coverage = float(fields[coverage_index])
+            coverage = float(fields[runtime_index + 1])
         except (ValueError, IndexError):
             continue
         if not math.isfinite(value) or value < 0 or not 0 < coverage <= 100:
@@ -471,10 +485,13 @@ def hardware_counters(budget: Budget, *, proc: Path = Path('/proc'),
         except ValueError:
             budget.warnings.add('Logical CPU changed during hardware sampling; discarded')
             return []
-    rows = (parse_perf(result.stderr[:65536].decode('ascii', 'replace'), cgroup)
+    if len(result.stderr) > 65536:
+        budget.warnings.add('Hardware counter output exceeds the parsing budget; discarded')
+        return []
+    rows = (parse_perf(result.stderr.decode('ascii', 'replace'), cgroup)
             if result.returncode == 0 else [])
     if len(rows) != len(PERF_EVENTS):
-        budget.warnings.add('Some hardware counters are unsupported or denied by kernel permissions')
+        budget.warnings.add('Some hardware counters are unavailable, denied or have ambiguous output or scope')
     for row in rows:
         row['resource'] = resource
     rows += derived_perf(rows)

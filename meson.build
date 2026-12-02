@@ -1,7 +1,7 @@
 project(
   'majoris-processes',
   ['c', 'vala'],
-  version: '0.38.0',
+  version: '0.39.0',
   meson_version: '>=1.3.0',
   default_options: ['c_std=gnu11', 'warning_level=2'],
 )

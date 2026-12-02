@@ -380,3 +380,29 @@ IDs and client busy counters are live-only. The visible-client/channel gauges
 are not eligible for time-weighted integration: coverage and population can
 change. Missing readings are not zero. No universal driver availability or
 physical utilization claim is made.
+
+## Shared personal storage and targeted counter validation (0.39.0)
+
+The `majoris-processes` state directory is the shared private boundary for App
+History and the `system-history` and `exit-history` child directories. Existing
+application-owned directories must be owned by the caller and have no group or
+other permissions. The shared parent and each history leaf must be real
+directories, not symlinks. Missing directories are created with mode 0700 by
+writers; read-only System History and exit-history queries never create storage.
+The XDG state base and its ancestors are not modified or required to be private.
+The fixed systemd DynamicUser directory retains its existing resolved-path and
+root-reader exception. Existing incorrectly configured personal directories
+are rejected; no automatic chmod, chown, or data relocation is performed.
+
+The fixed `perf stat -x ';'` aggregate CSV parser accepts known event rows with
+an empty unit, numeric nonzero runtime and valid running percentage. Cgroup
+rows must explicitly identify the requested group after the event field, before
+the runtime and coverage fields. Absolute and nonnumeric relative labels are
+accepted. Bare numeric relative labels are ambiguous with unscoped runtime and
+are withheld. Host, single CPU and PID queries use the aggregate unscoped
+layout, with targeting enforced by the invocation and existing lifetime checks.
+Duplicate event occurrences and oversized output are rejected, even when an
+otherwise valid counter is present. Missing or unsupported layouts produce
+coverage warnings rather than a fabricated value or an incorrectly labeled row.
+Live driver/version qualification remains necessary; fixtures are not live perf
+captures.

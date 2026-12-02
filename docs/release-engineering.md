@@ -2,7 +2,7 @@
 
 ## Build and package gates
 
-Target Debian 13 with GNOME 48 or the headless profile. The intended version is 0.38.0. This is an
+Target Debian 13 with GNOME 48 or the headless profile. The intended version is 0.39.0. This is an
 integrated Debian native source package (`3.0 (native)`), so its Debian version
 matches Meson rather than adding a Debian revision suffix. The `debian/control`
 maintainer contact is provisional and must be replaced by the owner before a
@@ -16,8 +16,8 @@ sudo apt install build-essential dpkg-dev debhelper meson ninja-build valac \
 python3 -B tools/qualify_release.py build-qualification
 # Clean working tree with no previous package output or stale build directory:
 dpkg-buildpackage -us -uc -b
-python3 -B tools/check_package.py --deb ../majoris-processes_0.38.0_amd64.deb
-lintian ../majoris-processes_0.38.0_amd64.changes
+python3 -B tools/check_package.py --deb ../majoris-processes_0.39.0_amd64.deb
+lintian ../majoris-processes_0.39.0_amd64.changes
 ```
 
 The qualification command builds the application, verifies all mandatory Meson
@@ -34,12 +34,12 @@ For an installed smoke test in a disposable Debian 13 GNOME VM, after confirming
 the package was built from trusted source and checking its metadata:
 
 ```sh
-sudo apt install ../majoris-processes-core_0.38.0_amd64.deb \
-    ../majoris-processes_0.38.0_amd64.deb
+sudo apt install ../majoris-processes-core_0.39.0_amd64.deb \
+    ../majoris-processes_0.39.0_amd64.deb
 majoris-processes --version
 python3 -B tools/check_package.py --root / --package majoris-processes-core \
     --package majoris-processes
-python3 -B tests/integration/test_cli.py /usr/bin/majoris-processes 0.38.0
+python3 -B tests/integration/test_cli.py /usr/bin/majoris-processes 0.39.0
 ```
 
 Run the application as an ordinary desktop user, open all eleven pages, verify
@@ -131,7 +131,7 @@ CPU use, time to first observation, collection coverage and UI responsiveness on
 real desktop/server profiles separately. No timing threshold is assumed across
 machines. See [Priority 7 qualification](server-priority-7-qualification.md).
 
-## 0.38.0 production qualification sequence
+## 0.39.0 production qualification sequence
 
 Freeze features; fix only verified release blockers. Preserve evidence from clean
 build directories. From an ordinary user on Debian 13:
@@ -181,7 +181,7 @@ continuation, collector latency, CPU/RSS and cancellation. Run the native model
 benchmark and GNOME session interaction checks separately. Retain source-only,
 synthetic, sandbox, installed, and large-server evidence as distinct categories.
 The current source-only results are in
-[accelerator accounting reliability qualification](accelerator-reliability-qualification.md).
+[final reliability qualification](final-reliability-qualification.md).
 The [0.29.0 production qualification](production-qualification.md) remains historical.
 
 Create source exports from a trusted, stable checkout after running the source
@@ -192,7 +192,7 @@ and membership before publishing without replacing an existing archive.
 
 ```sh
 chmod 755 debian/rules src/system/system_main.py
-python3 -B tools/archive_source.py ../Majoris-Processes-0.38.0-ExtendedSpecialistAccounting.zip
+python3 -B tools/archive_source.py ../Majoris-Processes-0.39.0-FinalReliability.zip
 ```
 
 Extract the archive with a Unix-mode-aware ZIP utility and rerun the source

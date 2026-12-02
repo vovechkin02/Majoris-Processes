@@ -22,7 +22,8 @@ from history_monitor import (collect_cycle, host_rows, service_rows, storage_row
                              workload_rows)
 from system_diagnostics import journal_summary
 from system_history import (DATABASE, TIERS, connection, incident_summary, query, record,
-                            writer_lock)
+                            writer_lock, private_directory)
+from store import private_directory as app_directory
 
 RULE = {'id': 'cpu', 'resource': 'cpu', 'metric': 'Utilization', 'above': 90,
         'recover': 70, 'seconds': 60}
@@ -178,6 +179,59 @@ class SystemHistoryTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             with connection(self.directory, write=True):
                 self.fail('Accepted symlink database')
+
+    def test_shared_personal_directory_validation(self) -> None:
+        """Validate the same parent for every personal history writer and reader."""
+        parent = self.directory / 'majoris-processes'
+        system = parent / 'system-history'
+        exits = parent / 'exit-history'
+        with self.assertRaises(FileNotFoundError):
+            private_directory(system, False)
+        self.assertFalse(parent.exists())
+        private_directory(system, True)
+        app_directory(parent)
+        private_directory(exits, True)
+        for child in (system, exits):
+            self.assertEqual(private_directory(child, False), child)
+        parent.chmod(0o755)
+        for child in (system, exits):
+            for write in (False, True):
+                with self.assertRaises(PermissionError):
+                    private_directory(child, write)
+        with self.assertRaises(PermissionError):
+            app_directory(parent)
+        self.assertEqual(parent.stat().st_mode & 0o777, 0o755)
+        parent.chmod(0o700)
+        target = parent.with_name('redirected')
+        parent.rename(target)
+        parent.symlink_to(target, target_is_directory=True)
+        for child in (system, exits):
+            for write in (False, True):
+                with self.assertRaises(PermissionError):
+                    private_directory(child, write)
+        with self.assertRaises(PermissionError):
+            app_directory(parent)
+        self.assertTrue(parent.is_symlink())
+
+    def test_personal_directory_owner_and_child_validation(self) -> None:
+        """Reject foreign ownership and linked leaves without creating or repairing storage."""
+        parent = self.directory / 'majoris-processes'
+        parent.mkdir(mode=0o700)
+        child = parent / 'system-history'
+        with patch('private_storage.os.geteuid', return_value=os.geteuid() + 1):
+            with self.assertRaises(PermissionError):
+                private_directory(child, True)
+            with self.assertRaises(PermissionError):
+                app_directory(parent)
+        self.assertFalse(child.exists())
+        target = self.directory / 'target'
+        target.mkdir(mode=0o700)
+        child.symlink_to(target, target_is_directory=True)
+        with self.assertRaises(PermissionError):
+            private_directory(child, True)
+        with self.assertRaises(PermissionError):
+            private_directory(child, False)
+        self.assertTrue(child.is_symlink())
 
     def test_configuration(self) -> None:
         """Reject invalid thresholds, duplicated IDs and impossible retention periods."""

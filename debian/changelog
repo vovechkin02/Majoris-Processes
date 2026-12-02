@@ -1,3 +1,11 @@
+majoris-processes (0.39.0) unstable; urgency=medium
+
+  * Validate shared personal history storage consistently before opening child databases.
+  * Reject unscoped or ambiguous targeted hardware counter output.
+  * Preserve executable source modes and refresh release qualification documentation.
+
+ -- Majoris project <maintainer@localhost>  Wed, 02 Dec 2026 19:58:44 +1100
+
 majoris-processes (0.38.0) unstable; urgency=medium
 
   * Collect bounded AMD XDNA DRM client allocation and optional busy-time observations.

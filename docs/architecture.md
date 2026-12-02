@@ -1202,3 +1202,15 @@ activation. The evaluator continues to reject excessive gaps and does not infer
 recovery from absence. Qualification covers legacy row filtering, incompatible
 measurement kinds, scheduling fairness, overload, configuration changes and
 end-to-end pending/active/recovered transitions.
+
+## Final reliability closure (0.39.0)
+
+The personal history stores use one private-directory validation function in
+`history/private_storage.py`. The System History and exit-history adapters
+validate the shared application-owned parent before opening their own private
+leaf. The system service keeps its distinct fixed DynamicUser path. Meson
+installs the same shared module with each existing helper. The perf adapter
+requires explicit matching cgroup output before attaching its verified target
+identity. These corrections retain the existing persistence and Adapter
+boundaries without introducing new classes, services, or schema migrations.
+See [final reliability qualification](final-reliability-qualification.md).

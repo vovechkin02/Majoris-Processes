@@ -76,13 +76,48 @@ class InterfaceConsistencyTests(unittest.TestCase):
                 perf_target(Path('/proc'), sysfs, Budget(), 42, '99', 3)
             with patch('advanced_accounting.PERF', Path(__file__)), \
                     patch('advanced_accounting.subprocess.run', return_value=
-                          subprocess.CompletedProcess([], 0, b'', COUNTERS.encode())) as run:
+                          subprocess.CompletedProcess([], 0, b'', COUNTERS.replace(
+                              ';1000000;', ';system.slice/demo.service;1000000;').encode())) as run:
                 rows = hardware_counters(Budget(), sysfs=sysfs,
                                          cgroup='/system.slice/demo.service')
                 arguments = run.call_args.args[0]
                 self.assertEqual(arguments[arguments.index('-G') + 1],
                                  ','.join(['system.slice/demo.service'] * 4))
                 self.assertEqual(rows[0]['resource'], 'workload:/system.slice/demo.service')
+
+    def test_cgroup_counter_scope(self) -> None:
+        """Require the exact scoped layout, with or without the leading path slash."""
+        group = '/system.slice/demo.service'
+        for name in (group, group[1:]):
+            text = COUNTERS.replace(';1000000;', f';{name};1000000;')
+            self.assertEqual(len(parse_perf(text, group)), 4)
+            self.assertEqual(len(derived_perf(parse_perf(text, group))), 2)
+            self.assertEqual(parse_perf(text), [])
+        for text in (COUNTERS, COUNTERS.replace(';1000000;', ';42;1000000;'),
+                     COUNTERS.replace(';1000000;', ';other.service;1000000;'),
+                     COUNTERS.replace(';1000000;', f';{group};invalid;'),
+                     COUNTERS.replace(';1000000;', f';{group};0;')):
+            self.assertEqual(parse_perf(text, group), [])
+        scoped = COUNTERS.replace(';1000000;', f';{group};1000000;')
+        self.assertNotIn('cycles', {row['metric'] for row in
+                                    parse_perf(scoped + COUNTERS.splitlines()[0] + '\n', group)})
+        self.assertEqual(len(parse_perf(scoped.replace(';100\n', ';100.00;;\n'), group)), 4)
+        self.assertEqual(parse_perf('100;;cycles;123;50;20;;\n', '/123'), [])
+        self.assertEqual(len(parse_perf('100;;cycles;/123;1000000;100\n', '/123')), 1)
+        self.assertNotIn('cycles', {row['metric'] for row in
+                                    parse_perf(scoped + 'bad;;cycles\n', group)})
+
+    def test_cgroup_counter_identity_requires_scope(self) -> None:
+        """Do not attach a verified workload identity to unscoped or oversized output."""
+        group = '/system.slice/demo.service'
+        for output in (COUNTERS.encode(), COUNTERS.encode() + b' ' * 65536):
+            budget = Budget()
+            with patch('advanced_accounting.PERF', Path(__file__)), \
+                    patch('advanced_accounting.perf_group_identity', return_value=(1, 2)), \
+                    patch('advanced_accounting.subprocess.run', return_value=
+                          subprocess.CompletedProcess([], 0, b'', output)):
+                self.assertEqual(hardware_counters(budget, cgroup=group), [])
+                self.assertTrue(budget.warnings)
 
     def test_cli_forwarding(self) -> None:
         """Preserve fixed option forwarding and reject targeting unrelated providers."""

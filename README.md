@@ -2,9 +2,9 @@
 
 Majoris Processes is the native task manager and system resource monitor being developed for Majoris OS.
 
-**Version:** 0.38.0 — extended specialist accounting.
+**Version:** 0.39.0 — final reliability and release closure.
 **Target:** Debian 13 (Trixie), GNOME/GTK4/libadwaita desktop or headless Linux server.
-**Status:** The original 12 stages are implemented in source. The owner reports that Codex compiled and verified the 0.29.0 checkout; its native build logs were not included in the supplied archive. Server Priorities 1–7 add headless operation, workload management, advanced system observations, persistent system history, local runtime management and an interactive terminal monitor. See the [server foundation](docs/server-foundation.md), [workload management](docs/server-workloads.md), [advanced system observations](docs/server-system-observations.md), [system history](docs/server-history.md) and [runtime administration](docs/server-runtime-administration.md) and [current qualification report](docs/accelerator-reliability-qualification.md). Native targets and live hardware and systemd operations require target-system qualification. See the current qualification report for executed test evidence; native qualification on Debian 13 remains outstanding. It is not production-qualified.
+**Status:** The original 12 stages are implemented in source. The supplied post-Codex 0.38.0 checkout includes the personal history directory creation fix and adjusted GTK window-size test. Updated native build logs were not included; 0.39.0 requires native qualification. Server Priorities 1–7 add headless operation, workload management, advanced system observations, persistent system history, local runtime management and an interactive terminal monitor. See the [server foundation](docs/server-foundation.md), [workload management](docs/server-workloads.md), [advanced system observations](docs/server-system-observations.md), [system history](docs/server-history.md) and [runtime administration](docs/server-runtime-administration.md) and [current qualification report](docs/final-reliability-qualification.md). Native targets and live hardware and systemd operations require target-system qualification. See the current qualification report for executed test evidence; native qualification on Debian 13 remains outstanding. It is not production-qualified.
 **License:** not yet specified by the repository owner; see [License](#license).
 
 ## Contents
@@ -963,3 +963,13 @@ Periodic hardware-counter history can rotate up to sixteen explicit host,
 CPU, process-lifetime and cgroup targets, using the same fixed read-only perf
 backend. See [specialist accounting qualification](docs/extended-specialist-accounting-qualification.md)
 and [server history](docs/server-history.md) for configuration and limitations.
+
+### Final reliability and release closure (0.39.0)
+
+App History, personal System History and retained exit accounting validate the
+same private application-owned storage directory. Existing unsafe permissions,
+foreign ownership or symbolic links at that boundary are rejected without
+repairing or redirecting existing storage. Cgroup hardware counters require an
+explicit matching scope in the CSV output. Unsupported or ambiguous output is
+reported as unavailable. See the [final reliability qualification](docs/final-reliability-qualification.md)
+for executed checks and outstanding target-system qualification.
